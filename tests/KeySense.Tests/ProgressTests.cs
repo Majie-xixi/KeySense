@@ -1,0 +1,161 @@
+using KeySense.Core;
+using KeySense.Engine;
+using KeySense.Infrastructure;
+using Xunit;
+
+public sealed class ProgressTests
+{
+    readonly string root=Path.Combine(Path.GetTempPath(),"ks-"+Guid.NewGuid());
+    [Fact] public void DueOnlyAfterPassedReview()
+    {
+        var a=Drill(20,false);
+        Assert.DoesNotContain("到期",Coach.Priority([a],a.Date.AddDays(2)).why);
+        var b=a with {Review=true};
+        Assert.Contains("到期",Coach.Priority([b],b.Date.AddMinutes(10)).why);
+        b.Keys["f"][0]=new(false,null,"g");
+        Assert.DoesNotContain("到期",Coach.Priority([b],b.Date.AddDays(1)).why);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void EnglishReviewIndependentOfDrill(int stage)
+    {
+        var clock=new Clock();
+        var initial=Coach.Make("英文",0,[],new Random(123),clock.GetLocalNow());
+        var session=new Session(initial,clock);
+        foreach(char k in initial.Text+" ") session.Send(new(k.ToString()));
+        var db=new Store(root);
+        db.Save(session.Read().Result!);
+        var next=Coach.Make("英文",stage,db.History(),new Random(123),clock.GetLocalNow());
+        Assert.True(next.Review);
+        Assert.Empty(initial.Text.Split(' ').Intersect(next.Text.Split(' ')));
+    }
+    [Fact] public void MonthlyIsolation()
+    {
+        var db=new Store(root);
+        db.Save(Drill(20,false) with {Date=DateTimeOffset.UnixEpoch});
+        var log=Path.Combine(root,"Logs","training","1970-01.jsonl");
+        File.SetLastWriteTimeUtc(log,DateTime.UnixEpoch);
+        db.Save(Drill(20,false));
+        Assert.Equal(DateTime.UnixEpoch,File.GetLastWriteTimeUtc(log));
+        db.Export();
+        Assert.NotEqual(DateTime.UnixEpoch,File.GetLastWriteTimeUtc(log));
+    }
+    [Fact] public async Task EnglishCourseAtFirstStage()
+    {
+        var db=new Store(root);
+        File.WriteAllText(Path.Combine(root,"AI","training_plan.json"),
+            """{"version":1,"mode":"english","planId":"x","targets":["pl"],"exerciseIds":["a","b"]}""");
+        File.WriteAllText(Path.Combine(root,"AI","exercises.json"),
+            """{"version":1,"planId":"x","exercises":[{"id":"a","text":"Please reply quickly.","review":false},{"id":"b","text":"\"Don't play!\"","review":true}]}""");
+        var flow=new Trainer(db,new Clock());
+        await flow.Dispatch("专项");
+        Assert.Equal("Please reply quickly.",flow.Read().Lesson.Text);
+    }
+    [Fact] public void ReadableReport()
+    {
+        var db=new Store(root);
+        var r=Drill(20,false);
+        r.Pairs["pl"]=3;
+        db.Save(r);db.Export();
+        var md=File.ReadAllText(Path.Combine(root,"Reports","weekly.md"));
+        Assert.Contains("pl",md);
+        Assert.Contains("不推断实际使用的手指",md);
+        Assert.DoesNotContain("{\"",md);
+    }
+    [Fact] public async Task FailedLogSurvivesSwitch()
+    {
+        var db=new Store(root);
+        var log=Path.Combine(root,"Logs","training");
+        Directory.Delete(log);
+        File.WriteAllText(log,"private-marker");
+        var trainer=new Trainer(db,new Clock());
+        await trainer.Dispatch("f");
+        await trainer.Dispatch("英文");
+        Assert.Contains("日志写入失败",trainer.Notice);
+        var diag=File.ReadAllText(Path.Combine(root,"Logs","application","events.log"));
+        Assert.Contains("TrainingLogWriteFailed",diag);
+        Assert.DoesNotContain(root,diag);
+        Assert.DoesNotContain("private-marker",diag);
+    }
+    [Fact] public void ReportClock()
+    {
+        var db=new Store(root,new FixedClock());
+        var day=DateTimeOffset.UnixEpoch.AddDays(20);
+        foreach(int offset in new[]{-8,-7,0,1})
+            db.Save(Drill(20,false) with {Date=day.AddDays(offset),Mode="day"+offset});
+        db.Export();
+        var md=File.ReadAllText(Path.Combine(root,"Reports","weekly.md"));
+        Assert.Contains("day-7",md);
+        Assert.Contains("day0",md);
+        Assert.DoesNotContain("day-8",md);
+        Assert.DoesNotContain("day1",md);
+    }
+    sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow()=>DateTimeOffset.UnixEpoch.AddDays(20);
+    }
+    [Fact] public void ProgressMatchesRule()
+    {
+        var first=Drill(15,false);
+        var reasons=Coach.UnlockReasons([first],0,new());
+        Assert.Contains(reasons,x=>x.Contains("15"));
+        Assert.Contains(reasons,x=>x.Contains("复测"));
+        Assert.Empty(Coach.UnlockReasons([Drill(15,true),first],0,new()));
+    }
+    static Round Drill(int length,bool review)
+    {
+        var t=new Clock();
+        var s=new Session(new("指法",new string('f',length),true,review,"f",0,MaterialId:review?"b":"a"),t);
+        for(int i=0;i<length;i++){t.Ms+=2500;s.Send(new("f"));}
+        return s.Read().Result!;
+    }
+    [Fact] public void SlowUnlock()
+    {
+        var a=Drill(15,false);
+        Assert.False(Coach.Unlock([Drill(14,true),a],0,new()));
+        Assert.True(Coach.Unlock([Drill(15,true),a],0,new()));
+        Assert.False(Coach.Unlock([Drill(15,true) with {MaterialId="a"},a],0,new()));
+        Assert.False(Coach.Unlock([Drill(15,false),a],0,new()));
+    }
+    [Fact] public void SaveOnce()
+    {
+        var db=new Store(root);
+        var r=Drill(20,false);
+        db.Save(r); db.Save(r); db.Stage=2;
+        var other=new Store(root);
+        Assert.Equal(2,other.Stage);
+        Assert.Single(other.History());
+        Assert.Single(File.ReadAllLines(Directory.GetFiles(root,"*.jsonl",SearchOption.AllDirectories).Single()));
+    }
+    [Fact] public void BadCourse()
+    {
+        var db=new Store(root);
+        File.WriteAllText(Path.Combine(root,"AI","training_plan.json"),"{");
+        Assert.ThrowsAny<Exception>(()=>db.Import("fj"));
+        Assert.NotEmpty(Coach.Make("指法",0,[],new Random(0),DateTimeOffset.UnixEpoch).Text);
+    }
+    [Fact] public void ThresholdIsInclusive()
+    {
+        var a=Drill(20,false);
+        var b=Drill(20,true);
+        foreach(var r in new[]{a,b}) r.Keys["f"][0]=new(false,null,"g");
+        Assert.True(Coach.Unlock([a with {Correct=19},b with {Correct=19}],0,new()));
+        b.Keys["f"][1]=new(false,null,"g");
+        Assert.False(Coach.Unlock([a,b],0,new()));
+    }
+    [Fact] public void ValidCourse()
+    {
+        var db=new Store(root);
+        File.WriteAllText(Path.Combine(root,"AI","training_plan.json"),
+            """{"version":1,"planId":"demo","targets":["fj"],"exerciseIds":["a","b"]}""");
+        File.WriteAllText(Path.Combine(root,"AI","exercises.json"),
+            """{"version":1,"planId":"demo","exercises":[{"id":"a","text":"fj jf","review":false},{"id":"b","text":"jfj","review":true}]}""");
+        var lessons=db.Import("fj");
+        Assert.Equal(2,lessons.Length);
+        Assert.True(lessons[1].Review);
+        Assert.Throws<InvalidDataException>(()=>db.Import("f"));
+    }
+}
+

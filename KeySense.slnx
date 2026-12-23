@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/KeySense.Core/KeySense.Core.csproj" />
+  <Project Path="src/KeySense.Engine/KeySense.Engine.csproj" />
+  <Project Path="src/KeySense.Infrastructure/KeySense.Infrastructure.csproj" />
+  <Project Path="src/KeySense.App/KeySense.App.csproj" />
+  <Project Path="tests/KeySense.Tests/KeySense.Tests.csproj" />
+</Solution>

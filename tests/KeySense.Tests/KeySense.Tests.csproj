@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/KeySense.Core/KeySense.Core.csproj" />
+    <ProjectReference Include="../../src/KeySense.Infrastructure/KeySense.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/KeySense.Engine/KeySense.Engine.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+</Project>

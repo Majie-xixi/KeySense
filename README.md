@@ -1,0 +1,59 @@
+# KeySense · 键感
+
+面向 Windows x64 的离线练习工具。首版提供标准指法、英文盲打和本地专项课程。中文跟打、代码练习和自定义文章属于后续版本。
+
+## 启动
+
+在完整发布目录中双击 KeySense.App.exe。请保留相邻的运行库。使用英文输入布局，关闭大写锁定。
+
+- 标准指法从 F、J 开始。按绿色高亮的键，每组六键，组间自动前进。按错时停在原位。可提前解锁下一组，下一轮生效。
+- 英文盲打开放完整字母表。按 Space 提交单词，错误会定位到首个问题。可直接覆盖、退格或用左右方向键调整。末词也能用 Enter 提交。复测排除上一轮已完成英文练习中的单词，不受指法解锁影响。旧版记录没有内置词库编号，升级后首次复测可能有重复词。
+- Tab 跳过当前组或词，计为失败。Esc 暂停或继续。失焦自动暂停，返回后用 Esc 继续。结算后用 Enter 开始下一轮。
+- “训练记录”可生成最近 7 天的报告，通过“打开数据目录”查看 Reports/weekly.md 和 AI/weaknesses.json。Logs/training 保存分月汇总。只有用户主动选择时才将材料交给外部 AI。
+
+## 本地配置与课程
+
+数据位于 %LocalAppData% 下的 KeySense 文件夹。应用关闭后备份整个文件夹。SQLite 为唯一训练记录来源。修改 Config/algorithm.json 后重启生效。threshold 是解锁准确率，samples 是每个重点键最少尝试次数，idleSeconds 是自动暂停秒数。
+
+将以下两个 UTF-8 文件放在数据目录的 AI 子目录，再点击“导入专项”。示例只使用起始键。
+
+training_plan.json
+
+```json
+{"version":1,"planId":"demo","targets":["fj"],"exerciseIds":["a","b"]}
+```
+
+exercises.json
+
+```json
+{"version":1,"planId":"demo","exercises":[{"id":"a","text":"fj jf fjfj","review":false},{"id":"b","text":"jfj fjj","review":true}]}
+```
+
+专项采用英文词级校验。训练和复测题都需覆盖目标，文本不得重复。每题最多 140 个字符，每词最多 32 个字符。
+
+- training_plan.json 未指定 mode 或设为 `"drill"` 时，沿用已解锁的指法键位和分词空格。
+- 若要跨阶段练英文，在 training_plan.json 使用 `"mode":"english"`。允许可打印 ASCII，包括大小写、数字、英文单双引号和标点。目标覆盖忽略大小写，实际输入严格匹配。请使用直引号。
+
+例如分别将以下内容写入 training_plan.json 和 exercises.json。
+
+```json
+{"version":1,"mode":"english","planId":"english-pl","targets":["pl"],"exerciseIds":["a","b"]}
+```
+
+```json
+{"version":1,"planId":"english-pl","exercises":[{"id":"a","text":"Please reply quickly.","review":false},{"id":"b","text":"Don't play!","review":true}]}
+```
+
+结算只重新生成本轮所在月份的训练日志。“生成 AI 分析材料”会重建全部月日志，同时导出最近 7 天的报告。配置无效和训练日志写入失败时，Logs/application/events.log 仅记录时间、告警级别及事件代码。
+
+## 本地构建
+
+Windows、.NET 10 SDK。首次恢复需要 NuGet。
+
+```powershell
+dotnet test KeySense.slnx -m:1
+dotnet publish src/KeySense.App -c Release -r win-x64 --self-contained true -o release/KeySense-x64
+```
+
+[设计与依赖边界](docs/superpowers/specs/2026-12-23-keysense-design.md) · [首版实施计划](docs/superpowers/plans/2026-12-23-first-release.md)
+

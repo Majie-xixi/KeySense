@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../KeySense.Core/KeySense.Core.csproj" />
+  </ItemGroup>
+</Project>
