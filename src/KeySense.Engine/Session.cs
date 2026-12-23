@@ -5,6 +5,7 @@ namespace KeySense.Engine;
 public sealed class Session(Lesson lesson, TimeProvider clock, Settings? settings=null) : ISession
 {
     readonly Settings rules=settings??new();
+    internal Action<char,Stroke>? Observed {get;init;}
     readonly string[] words=lesson.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries);
     string Goal=>words[index];
     string typed="", hint="";
@@ -68,7 +69,7 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
         if(k=="End")
         {
             Tick();
-            if(lesson.Mode=="连续" && (typed.Length>0 || errors.Count>0 || index>0))
+            if(lesson.Mode is "连续" or "渐进" && (typed.Length>0 || errors.Count>0 || index>0))
             {
                 Settle(false,partial:true);
                 return;
@@ -195,7 +196,9 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
             string key=Goal[pos].ToString();
             if(!keys.ContainsKey(key)) keys[key]=[];
             long? gap=correct && e.Kind=='=' ? intervals[e.Actual] : null;
-            keys[key].Add(new(correct,gap,fault.actual));
+            var stroke=new Stroke(correct,gap,fault.actual);
+            keys[key].Add(stroke);
+            Observed?.Invoke(Goal[pos],stroke);
             if(pos>0 && (!correct || gap>450))
             {
                 string pair=Goal.Substring(pos-1,2);
@@ -210,7 +213,7 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
             return;
         }
         if(skip) skips++;
-        else speedChars+=Goal.Length+(!lesson.Drill && (index+1<words.Length || lesson.Mode=="连续")?1:0);
+        else speedChars+=Goal.Length+(!lesson.Drill && (index+1<words.Length || lesson.Mode is "连续" or "渐进")?1:0);
         if(repairStart is long t) abandoned+=elapsed-t;
         repairStart=null;
         if(index+1==words.Length){ Finish(false); return; }

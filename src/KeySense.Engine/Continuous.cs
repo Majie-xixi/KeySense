@@ -8,6 +8,9 @@ internal sealed class Continuous
     readonly TimeProvider clock;
     readonly Settings settings;
     readonly Random random;
+    readonly ProgressiveCourse? course;
+    public CourseState? Course=>course?.State;
+    bool skippedInGroup;
     readonly List<Round> history;
     readonly Queue<long> speedHits=[];
     const int AccuracyLimit=100;
@@ -30,7 +33,7 @@ internal sealed class Continuous
     DateOnly Today=>DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
     public bool Started {get;private set;}
 
-    public Continuous(List<Round> history,Settings settings,TimeProvider clock,Random random)
+    public Continuous(List<Round> history,Settings settings,TimeProvider clock,Random random,CourseState? level=null)
     {
         this.clock=clock;
         this.settings=settings;
@@ -41,16 +44,18 @@ internal sealed class Continuous
             var day=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(r.Date,clock.LocalTimeZone).DateTime);
             daily[day]=daily.GetValueOrDefault(day)+r.ActiveMs;
         }
-        var prior=history.Where(x=>x.Mode=="连续").ToList();
+        if(level!=null) course=new(level,history,settings,random);
+        var prior=history.Where(x=>x.Mode==(course==null?"连续":"渐进")).ToList();
         previousBest=prior.Select(r=>r.BestStreak).DefaultIfEmpty().Max();
         groups=prior.Count;
         foreach(var r in prior.Take(32).Reverse())
             foreach(var (key,samples) in r.Keys)
                 if(key.Length==1) foreach(var sample in samples) Observe(key[0],sample.Correct);
-        var first=Generate(groups,"");
-        current=new(first,clock,settings);
-        upcoming=Generate(groups+1,first.Text);
+        var first=course?.Generate("")??Generate(groups,"");
+        current=Create(first);
+        upcoming=course?.Generate(first.Text)??Generate(groups+1,first.Text);
     }
+    Session Create(Lesson item)=>new(item,clock,settings){Observed=course==null?null:course.Observe};
 
     void Observe(char key,bool ok)
     {
@@ -104,9 +109,9 @@ internal sealed class Continuous
         var today=Today;
         var todayMs=daily.GetValueOrDefault(today)+s.ActiveMs;
         for(var d=todayMs>0?today:today.AddDays(-1);daily.GetValueOrDefault(d)>0 || (d==today && todayMs>0);d=d.AddDays(-1)) days++;
-        var live=new LiveStats(points,streak,best,todayMs,settings.DailyMinutes,(int[])heat.Clone(),
+        var live=new LiveStats(points,streak,best,todayMs,settings.DailyMinutes,(int[])(course?.Heat??heat).Clone(),
             string.Join(' ',past),upcoming.Text,words,previousBest,days,attempts.Count,hits,correcting,
-            correcting && s.Word==s.Typed);
+            correcting && s.Word==s.Typed,course?.View());
         return s with {Live=live,ActiveMs=ms,
             Wpm=ms<1000?0:speedCount*12000d/Math.Min(30000,ms),
             Accuracy=attempts.Count==0?0:hits/(double)attempts.Count};
@@ -154,7 +159,7 @@ internal sealed class Continuous
         if(!stop && (after.Result!=null || before.Index!=after.Index))
         {
             Started=true;
-            if(action=="Skip"){streak=0;}
+            if(action=="Skip"){streak=0;skippedInGroup=true;}
             else
             {
                 words++;
@@ -184,10 +189,18 @@ internal sealed class Continuous
         daily[Today]=daily.GetValueOrDefault(Today)+row.ActiveMs;
         completedMs+=row.ActiveMs;
         banked=points;segmentBest=0;
-        var next=new Session(upcoming,clock,settings);
+        if(course!=null)
+        {
+            course.Complete(skippedInGroup);
+            record=record with {NextCourse=course.State};
+            if(upcoming.Focus!=course.State.Focus || upcoming.Stage!=course.State.Level)
+                upcoming=course.Generate(before.Lesson.Text);
+            skippedInGroup=false;
+        }
+        var next=Create(upcoming);
         next.ContinueFrom(current);
         current=next;
-        upcoming=Generate(++groups+1,upcoming.Text);
+        upcoming=course?.Generate(upcoming.Text)??Generate(++groups+1,upcoming.Text);
         return record;
     }
 }

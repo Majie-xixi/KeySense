@@ -37,10 +37,12 @@
       <Path Stroke="#18211C" StrokeThickness="3.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 11,9 L 11,28 M 26,9 L 16,19 L 26,28"/>
      </Border>
      <TextBlock Text="KeySense" Margin="12,0,36,1" FontSize="26" FontFamily="Segoe UI" FontWeight="Bold" VerticalAlignment="Center"/>
-     <Button Name="Flow" Tag="连续" Content="连续训练"/>
+     <Button Name="Gradual" Tag="渐进" Content="渐进训练"/>
+     <Button Name="Flow" Tag="连续" Content="全键训练"/>
      <Button Name="Finger" Tag="指法" Content="标准指法"/><Button Name="English" Tag="英文" Content="英文逐轮"/>
      <Button Name="Course" Tag="专项" Content="导入专项"/>
     </StackPanel>
+    <Button Name="Trial" HorizontalAlignment="Right" Margin="0,0,130,0" VerticalAlignment="Center" Tag="Test" Content="测试模式"/>
     <Button Name="HistoryButton" HorizontalAlignment="Right" VerticalAlignment="Center" Content="训练记录   ↗" Tag="History"/>
     <Grid Grid.Row="1" Name="Daily">
      <Grid.ColumnDefinitions><ColumnDefinition Width="84"/><ColumnDefinition/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
@@ -70,9 +72,21 @@
     </StackPanel>
     <StackPanel Grid.Row="3" Name="HeatPanel" Margin="0,12,0,0">
      <UniformGrid Rows="1" Columns="26" Name="Heat" Height="54"/>
-     <TextBlock Name="FocusLabel" HorizontalAlignment="Center" Margin="0,12,0,0" Foreground="{StaticResource Accent}"/>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
+      <TextBlock Name="FocusLabel" Foreground="{StaticResource Accent}"/>
+      <StackPanel Name="CourseStatus" Orientation="Horizontal">
+       <Border Background="#303B49" Width="90" Height="5" CornerRadius="3" Margin="20,0,10,0">
+        <Border Name="SampleFill" HorizontalAlignment="Left" Background="#90C9FF" CornerRadius="3"/>
+       </Border>
+       <TextBlock Name="CourseInfo" Style="{StaticResource Dim}"/>
+      </StackPanel>
+     </StackPanel>
     </StackPanel>
     <Grid Grid.Row="4" Name="PracticeArea">
+     <Border Name="AdvanceToast" Panel.ZIndex="2" Background="#273C38" CornerRadius="8" Padding="16,6"
+       HorizontalAlignment="Center" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
+      <TextBlock Name="ToastText" Foreground="{StaticResource Accent}"/>
+     </Border>
      <Border Background="#1B212C" Name="Classic" CornerRadius="18" Padding="30,16" VerticalAlignment="Center" Height="192">
       <StackPanel VerticalAlignment="Center" Margin="0,0,0,28">
        <TextBlock Name="Prompt" FontFamily="Consolas" FontSize="32" TextWrapping="Wrap" LineHeight="43" />
@@ -104,6 +118,8 @@
      <Button Tag="Skip" Name="Skip" Content="跳过  Tab"/>
      <Button Tag="Restart" Name="Restart" Content="重练"/>
      <Button Tag="Keyboard" Name="KeysToggle"/>
+     <Button Tag="Back" Name="RollBack" Content="回退一键"/>
+     <Button Tag="Advance" Name="Advance" Foreground="{StaticResource Accent}"/>
      <Button Tag="End" Name="EndRun" Content="结束训练"/>
      <Button Tag="Retry" Name="Retry" Content="重试保存"/>
      <Button Tag="Next" Name="Next" Content="下一轮  Enter" Background="{StaticResource Accent}" Foreground="#15211C" FontWeight="Bold"/>
@@ -112,6 +128,25 @@
     <TextBlock Grid.Row="7" Name="VersionLabel" HorizontalAlignment="Right" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
    </Grid>
   </Viewbox>
+  <Border Name="Welcome" Visibility="Collapsed" Background="#F011151C">
+   <Border BorderThickness="1" BorderBrush="#364354" Background="#1B222E" CornerRadius="20" Width="610" Padding="40" VerticalAlignment="Center">
+    <StackPanel>
+     <TextBlock Text="KeySense    /    渐进训练" Foreground="{StaticResource Accent}" FontWeight="Bold"/>
+     <TextBlock Text="从你熟悉的按键开始" Margin="0,16,0,10" FontSize="28" FontWeight="Bold"/>
+     <TextBlock Text="每次只增加一个字母。选择已练到的位置，之后随时可以回退。" Style="{StaticResource Dim}"/>
+     <Button Tag="Start:6" Content="从六键开始    E   N   I   A   R   L" FontSize="17" FontWeight="Bold"
+       Background="{StaticResource Accent}" Foreground="#15211C" Padding="20,15" Margin="0,30,0,25"/>
+     <TextBlock Text="已经练过？选择最后一个已解锁的字母" Margin="0,0,0,10"/>
+     <DockPanel><Button DockPanel.Dock="Right" Tag="Chosen" Margin="12,0,0,0" Content="从这里继续"/>
+      <ComboBox Name="StartLevel" Padding="8" Foreground="#17212C" VerticalContentAlignment="Center" MaxDropDownHeight="220"/>
+     </DockPanel>
+     <StackPanel Orientation="Horizontal" Margin="0,26,0,0">
+      <Button Tag="连续" Content="先练全键"/>
+      <Button Tag="Test" Name="TrialStart" Content="测试模式 · 不记录"/>
+     </StackPanel>
+    </StackPanel>
+   </Border>
+  </Border>
   <Border Name="Overlay" Visibility="Collapsed" Background="#C010141C" Padding="48">
    <Border Background="#1B212C" CornerRadius="20" Padding="28">
     <DockPanel>

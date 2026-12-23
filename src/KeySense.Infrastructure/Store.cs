@@ -36,6 +36,7 @@ public sealed class Store : IStore
             CREATE TABLE IF NOT EXISTS rounds(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS rounds_month ON rounds(substr(json_extract(payload,'$.date'),1,7));
             CREATE TABLE IF NOT EXISTS progress(id INTEGER PRIMARY KEY, stage INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS course(id INTEGER PRIMARY KEY, state TEXT NOT NULL);
             INSERT OR IGNORE INTO progress VALUES(1,0);
             PRAGMA user_version=1;
             COMMIT;
@@ -45,8 +46,12 @@ public sealed class Store : IStore
         if(!File.Exists(cfg)) File.WriteAllText(cfg,JsonSerializer.Serialize(Settings,json));
         try
         {
-            var s=JsonSerializer.Deserialize<Settings>(File.ReadAllText(cfg),json);
+            var source=File.ReadAllText(cfg);
+            var s=JsonSerializer.Deserialize<Settings>(source,json);
             if(s is not {Valid:true}) throw new JsonException();
+            // Only replace the untouched auto-generated v0.2 default.
+            if(source==JsonSerializer.Serialize(new {threshold=.95,samples=30,idleSeconds=5,dailyMinutes=20,valid=true},json))
+                s=s with {DailyMinutes=15};
             Settings=s;
         }
         catch(JsonException)
@@ -72,6 +77,29 @@ public sealed class Store : IStore
             return Convert.ToInt32(cmd.ExecuteScalar());
         }
         set { using var db=Open(); SetStage(db,value); }
+    }
+    public CourseState? Course
+    {
+        get
+        {
+            using var db=Open();
+            using var cmd=db.CreateCommand();
+            cmd.CommandText="SELECT state FROM course WHERE id=1";
+            return cmd.ExecuteScalar() is string value?JsonSerializer.Deserialize<CourseState>(value,json):null;
+        }
+        set
+        {
+            using var db=Open();
+            SaveCourse(db,value,null);
+        }
+    }
+    void SaveCourse(SqliteConnection db,CourseState? value,SqliteTransaction? tx)
+    {
+        using var cmd=db.CreateCommand();
+        cmd.Transaction=tx;
+        cmd.CommandText="INSERT OR REPLACE INTO course VALUES(1,$state)";
+        cmd.Parameters.AddWithValue("$state",JsonSerializer.Serialize(value,json));
+        cmd.ExecuteNonQuery();
     }
     static void SetStage(SqliteConnection db,int value,SqliteTransaction? tx=null)
     {
@@ -107,7 +135,7 @@ public sealed class Store : IStore
             cmd.CommandText="INSERT OR IGNORE INTO rounds VALUES($id,$data)";
             cmd.Parameters.AddWithValue("$id",round.Id.ToString());
             cmd.Parameters.AddWithValue("$data",JsonSerializer.Serialize(round,json));
-            cmd.ExecuteNonQuery();
+            if(cmd.ExecuteNonQuery()>0 && round.NextCourse!=null) SaveCourse(db,round.NextCourse,tx);
             if(stage!=null) SetStage(db,stage.Value,tx);
             tx.Commit();
         }

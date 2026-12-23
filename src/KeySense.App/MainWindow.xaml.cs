@@ -52,6 +52,7 @@ public partial class MainWindow : Window
         if(closing) return;
         e.Cancel=true;
         if(Trainer.Saving) { closing=false; return; }
+        if(Trainer.IsTest) await Send("Test");
         await Send("End");
         if(Trainer.Unsaved && MessageBox.Show("本轮尚未保存，仍要退出吗？","KeySense",MessageBoxButton.YesNo)!=MessageBoxResult.Yes) return;
         closing=true;
@@ -70,7 +71,7 @@ public partial class MainWindow : Window
     }
     async void OnText(object sender,TextCompositionEventArgs e)
     {
-        if(Overlay.IsVisible || e.Text.Length==0) return;
+        if(Overlay.IsVisible || Welcome.IsVisible || e.Text.Length==0) return;
         e.Handled=true;
         if(e.Text.Length!=1 || e.Text[0] is <' ' or >'~')
         {
@@ -95,6 +96,7 @@ public partial class MainWindow : Window
             if(!e.IsRepeat) ToggleFullscreen();
             return;
         }
+        if(Welcome.IsVisible) return;
         if(Overlay.IsVisible)
         {
             if(e.Key==Key.Escape){Overlay.Visibility=Visibility.Collapsed;e.Handled=true;}
@@ -123,13 +125,16 @@ public partial class MainWindow : Window
         var action=(string)((Button)sender).Tag;
         switch(action)
         {
+            case "Chosen":
+                if(StartLevel.SelectedIndex>=0) await Send("Start:"+(StartLevel.SelectedIndex+6));
+                return;
             case "Keyboard": ToggleBoard(); return;
             case "History":
                 await Send("Pause");
                 Rows.Text=Trainer.History.Count==0?"还没有训练记录，完成第一轮后回来看看。":
                     string.Join("\n",Trainer.History.Select(r=>
-                    $"{r.Date:MM-dd HH:mm}     {r.Mode} · {(r.Interrupted?"中断":r.Review?"复测":"训练")}      {r.Wpm:F1} WPM      {r.Accuracy:P1}     跳过 {r.Skips}     纠错 {r.RepairMs/1000d:F1} 秒"+
-                    (r.Mode=="连续"?$"     +{r.Score} 分":"")+
+                    $"{r.Date:MM-dd HH:mm}     {(r.Mode=="连续"?"全键":r.Mode)} · {(r.Interrupted?"中断":r.Review?"复测":"训练")}      {r.Wpm:F1} WPM      {r.Accuracy:P1}     跳过 {r.Skips}     纠错 {r.RepairMs/1000d:F1} 秒"+
+                    (r.Mode is "连续" or "渐进"?$"     +{r.Score} 分":"")+
                     (r.AppVersion!=null?$"     v{r.AppVersion}":"")));
                 Overlay.Visibility=Visibility.Visible;
                 return;
@@ -156,7 +161,12 @@ public partial class MainWindow : Window
         var s=model.State;
         var lesson=s.Lesson;
         Metrics(s);
-        foreach(var b in new[]{Flow,Finger,English,Course})
+        Welcome.Visibility=Show(Trainer.NeedsStart);
+        Trial.Content=Trainer.IsTest?"退出测试":"测试模式";
+        Trial.Foreground=Trainer.IsTest?Gold:Muted;
+        TrialStart.Content=Trainer.IsTest?"退出测试 · 当前不记录":"测试模式 · 不记录";
+        HistoryButton.IsEnabled=!Trainer.IsTest;
+        foreach(var b in new[]{Gradual,Flow,Finger,English,Course})
         {
             bool active=(string)b.Tag==lesson.Mode;
             b.Background=active?Lime:KeyBase;
@@ -266,7 +276,8 @@ public partial class MainWindow : Window
     {
         try
         {
-            if(Environment.GetEnvironmentVariable("KEYSENSE_PREVIEW") is string preview)
+            if(!Welcome.IsVisible || StartLevel.Items.Count!=21) throw new InvalidOperationException();
+            void Capture(string preview)
             {
                 var panel=(FrameworkElement)Content;
                 panel.UpdateLayout();
@@ -277,6 +288,18 @@ public partial class MainWindow : Window
                 using var file=System.IO.File.Create(preview);
                 encoder.Save(file);
             }
+            var preview=Environment.GetEnvironmentVariable("KEYSENSE_PREVIEW");
+            if(preview!=null) Capture(preview+".welcome.png");
+            await Send("Test");
+            await Send("Start:14");
+            await Send("Advance");
+            await Send("Back");
+            if(!Trainer.IsTest || model.State.Lesson.Stage!=14) throw new InvalidOperationException();
+            await Send("Test");
+            if(!Trainer.NeedsStart || Trainer.History.Count>0) throw new InvalidOperationException();
+            await Send("Start:6");
+            if(model.State.Live?.Course?.Allowed!="eniarl") throw new InvalidOperationException();
+            if(preview!=null) Capture(preview);
             if(model.State.Live==null || Lane.Visibility!=Visibility.Visible ||
                 Points.TranslatePoint(new Point(),this).X>=ActualWidth || Duration.TranslatePoint(new Point(),this).X>=ActualWidth)
                 throw new InvalidOperationException();

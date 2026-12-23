@@ -7,7 +7,12 @@ public class ContinuousTests
 {
     readonly string root=Path.Combine(Path.GetTempPath(),"ks-"+Guid.NewGuid());
     readonly Clock clock=new();
-    Trainer Start()=>new(new Store(root),clock,new Random(42));
+    Trainer Start()
+    {
+        var t=new Trainer(new Store(root),clock,new Random(42));
+        t.Dispatch("连续").GetAwaiter().GetResult();
+        return t;
+    }
 
     [Fact] public async Task Seamless()
     {
@@ -72,6 +77,7 @@ public class ContinuousTests
     {
         var store=new TestStore();
         var t=new Trainer(store,clock,new Random(13));
+        await t.Dispatch("连续");
         var first=t.Read().Lesson;
         foreach(char c in first.Text) await t.Dispatch(c.ToString());
         var write=t.Dispatch(" ");
@@ -94,6 +100,7 @@ public class ContinuousTests
         var store=new TestStore{Fail=true};
         store.Gate.Set();
         var t=new Trainer(store,clock);
+        await t.Dispatch("连续");
         foreach(char c in t.Read().Lesson.Text+" ") await t.Dispatch(c.ToString());
         Assert.True(t.Unsaved);
         store.Fail=false;
@@ -171,6 +178,7 @@ public class ContinuousTests
             Rows.Add(round);
         }
         public int Stage {get;set;}
+        public CourseState? Course {get;set;}
         public Settings Settings=>new();
         public string Root=>"";
         public string? Warning=>null;

@@ -17,11 +17,15 @@ public sealed class Trainer : ITrainer
     int cursor;
     public IReadOnlyList<Round> History=>history;
     public string DirectoryPath=>store.Root;
-    public string NextKeys=>Coach.Next(stage);
-    public string Progress {get;private set;}="";
-    public string Notice {get;private set;}="";
-    public bool Saving {get;private set;}
-    public bool Unsaved {get;private set;}
+    Trainer? sandbox;
+    CourseState? level;
+    public bool IsTest=>sandbox!=null;
+    public bool NeedsStart=>sandbox?.NeedsStart??(stream?.Course!=null && level==null);
+    public string NextKeys=>sandbox?.NextKeys??Coach.Next(stage);
+    public string Progress {get=>sandbox?.Progress??field;private set;}="";
+    public string Notice {get=>sandbox?.Notice??field;private set;}="";
+    public bool Saving {get=>sandbox?.Saving??field;private set;}
+    public bool Unsaved {get=>sandbox?.Unsaved??field;private set;}
     bool started;
 
     public Trainer(IStore store, TimeProvider clock,Random? random=null)
@@ -32,14 +36,23 @@ public sealed class Trainer : ITrainer
         stage=Math.Clamp(store.Stage,0,Coach.Last);
         history=store.History();
         Notice=store.Warning??"";
-        stream=new Continuous(history,store.Settings,clock,this.random);
+        level=store.Course;
+        stream=NewStream(true);
     }
+    Continuous NewStream(bool progressive)=>new(history,store.Settings,clock,random,
+        progressive?level??ProgressiveCourse.Initial(6):null);
     Session New(string mode)=>new(Coach.Make(mode,stage,history,random,clock.GetLocalNow()),clock,store.Settings);
-    public Snapshot Read()=>stream?.Read()??session.Read();
+    public Snapshot Read()
+    {
+        if(sandbox==null) return stream?.Read()??session.Read();
+        var s=sandbox.Read();
+        return s.Live==null?s:s with {Live=s.Live with {TodayMs=0,Days=0}};
+    }
 
     // Swap lessons before any I/O. A single writer preserves round order and IDs on retry.
     void Enqueue(Round row)
     {
+        if(row.NextCourse!=null) level=row.NextCourse;
         history.Insert(0,row);
         pending.Enqueue(row);
         if(writing.IsCompleted) writing=Flush();
@@ -76,6 +89,19 @@ public sealed class Trainer : ITrainer
     public async Task Dispatch(string action)
     {
         if(Saving) return;
+        if(action=="Test" && !Unsaved)
+        {
+            if(sandbox!=null){sandbox=null;return;}
+            await Dispatch("Pause");
+            await writing;
+            if(!Unsaved) sandbox=new Trainer(new PracticeStore(store),clock);
+            return;
+        }
+        if(sandbox!=null)
+        {
+            if(action!="Export") await sandbox.Dispatch(action);
+            return;
+        }
         var state=Read();
         if(Unsaved)
         {
@@ -100,11 +126,29 @@ public sealed class Trainer : ITrainer
         }
         if(stream!=null)
         {
+            if(stream.Course!=null && (action is "Advance" or "Back" || action.StartsWith("Start:")))
+            {
+                int count=stream.Course.Level;
+                if(action=="Advance") count++;
+                else if(action=="Back") count--;
+                else if(!int.TryParse(action[6..],out count)) return;
+                if(count is <6 or >26) return;
+                await FinishStream();
+                if(Unsaved) return;
+                var chosen=ProgressiveCourse.Initial(count);
+                store.Course=chosen;
+                level=chosen;
+                stream=NewStream(true);
+                Notice=action=="Back"?"已回退一键，历史保留":"已开放至 "+char.ToUpperInvariant(chosen.Focus[0]);
+                return;
+            }
+            if(NeedsStart && action is not ("连续" or "指法" or "英文" or "专项" or "渐进")) return;
             if(action=="End") {await FinishStream();return;}
             if(action=="Enter" && state.Result!=null) action="Next";
-            if(action is not ("连续" or "英文" or "指法" or "专项" or "Next" or "Restart"))
+            if(action is not ("渐进" or "连续" or "英文" or "指法" or "专项" or "Next" or "Restart"))
             {
                 if(action=="Toggle") action=state.Paused?"Resume":"Pause";
+                if(action.Length==1 && store.Warning==null) Notice="";
                 if(stream.Send(action) is {} row)
                 {
                     Enqueue(row);
@@ -125,7 +169,7 @@ public sealed class Trainer : ITrainer
             return;
         }
         if(action=="End" && !started) return;
-        if(action is "连续" or "指法" or "英文" or "专项" or "Next" or "Restart")
+        if(action is "渐进" or "连续" or "指法" or "英文" or "专项" or "Next" or "Restart")
         {
             Lesson[]? loaded=null;
             if(action=="专项") loaded=store.Import(Coach.Letters(stage));
@@ -144,10 +188,11 @@ public sealed class Trainer : ITrainer
             if(loaded!=null){ course=loaded; cursor=0; }
             Progress="";
             var mode=action is "Next" or "Restart"?state.Lesson.Mode:action;
-            if(mode=="连续")
+            if(mode is "连续" or "渐进")
             {
                 started=false;
-                stream=new Continuous(history,store.Settings,clock,random);
+                stream=NewStream(mode=="渐进");
+                Notice=store.Warning??"";
                 return;
             }
             if(mode=="专项" && action=="Next" && ++cursor>=course.Length)
