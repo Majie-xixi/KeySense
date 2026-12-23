@@ -12,127 +12,224 @@ public sealed class Clock : TimeProvider
 public class SessionTests
 {
     readonly Clock time = new();
-    Session Start(string words, bool drill=false) => new(new Lesson("test",words,drill),time);
-    [Theory]
-    [InlineData("pant","l",200,300,400)]
-    [InlineData("plxant","\b",400,500,600)]
-    public void EditsPreserveSuffixGaps(string raw,string fix,long a,long n,long t)
-    {
-        var s=Start("plant");
-        for(int i=0;i<raw.Length;i++)
-        {
-            time.Ms+=100*(i+1);
-            s.Send(new(raw[i].ToString()));
-        }
-        Type(s," "+fix+" ");
-        var keys=s.Read().Result!.Keys;
-        Assert.Equal(a,keys["a"].Single().Gap);
-        Assert.Equal(n,keys["n"].Single().Gap);
-        Assert.Equal(t,keys["t"].Single().Gap);
-    }
-
-    [Fact] public void ExtraOnceEvenDuringRepair()
-    {
-        var s=Start("plant");
-        Type(s,"plaant");
-        foreach(var key in "  \b ")
-        {
-            Type(s,key.ToString());
-            Assert.Equal(5d/6,s.Read().Accuracy,6);
-        }
-    }
-    [Fact] public void LiveBlocked()
-    {
-        var s=Start("fj",true);
-        Type(s,"gggg");
-        Assert.Equal(0,s.Read().Accuracy);
-        Type(s,"fj");
-        Assert.Equal(.5,s.Read().Accuracy);
-    }
+    Session Start(string words, string mode="英文", bool drill=false, Settings? settings=null) =>
+        new(new Lesson(mode,words,drill),time,settings);
     void Type(Session s,string input)
     {
         foreach(char c in input) { time.Ms+=100; s.Send(new Input(c.ToString())); }
     }
-    [Fact] public void WordBoundary()
+
+    [Fact] public void RandomMashingNeverMisalignsOrDeadlocks()
     {
         var s=Start("cat dog");
-        Type(s,"cut ");
+        Type(s,"xyz!@#   123");
+        Assert.Equal(0,s.Read().Caret);
+        Assert.Equal("",s.Read().Typed);
+        Assert.NotNull(s.Read().WrongKey);
+        Assert.True(s.Read().WrongPulse>=10);
+        Type(s,"c");
         Assert.Equal(1,s.Read().Caret);
-        Type(s,"a dog ");
+        Assert.Equal("c",s.Read().Typed);
+        Assert.Null(s.Read().WrongKey);
+        Type(s,"a");
+        Type(s,"t");
+        Assert.True(s.Read().ExpectingSpace);
+        Type(s,"x");
+        Assert.Equal(0,s.Read().Index);
+        Assert.True(s.Read().ExpectingSpace);
+        Type(s," ");
+        Assert.Equal(1,s.Read().Index);
+        Type(s,"dog");
         var r=s.Read().Result!;
-        Assert.Equal(7,r.SpeedChars);
-        Assert.Equal(5,r.Correct);
+        Assert.Equal(InteractionModels.CharBlock,r.InputModel);
+        Assert.Equal(3,r.Version);
         Assert.Equal(6,r.Total);
-        Assert.Equal(100,r.RepairMs);
+        Assert.Equal(5,r.Correct);
+        Assert.Equal(7,r.SpeedChars);
+        Assert.Equal("x",r.Keys["c"].Single().Mistake);
     }
-    [Theory]
-    [InlineData("pant l ",4,5,1,0)]
-    [InlineData("pa\blant ",4,5,0,0)]
-    [InlineData("plaant  \b ",5,6,0,1)]
-    public void Alignment(string keys,int right,int total,int missing,int extra)
+
+    [Fact] public void SpaceAsNormalCharacter()
     {
-        var s=Start("plant"); Type(s,keys);
+        var single=Start("cat dog");
+        Type(single," ");
+        Assert.Equal(0,single.Read().Caret);
+        Assert.Equal(" ",single.Read().WrongKey);
+        Type(single,"cat");
+        Assert.True(single.Read().ExpectingSpace);
+        Type(single,"d");
+        Assert.Equal(0,single.Read().Index);
+        Type(single," dog");
+        var r=single.Read().Result!;
+        Assert.NotNull(r);
+        Assert.Equal(6,r.Total);
+        Assert.Equal(5,r.Correct);
+        Assert.Equal(7,r.SpeedChars);
+        Assert.False(r.Keys.ContainsKey(" "));
+        Assert.Equal(" ",r.Keys["c"].Single().Mistake);
+
+        var stream=Start("cat",mode:"渐进");
+        Type(stream,"cat");
+        Assert.Null(stream.Read().Result);
+        Assert.True(stream.Read().ExpectingSpace);
+        Type(stream," ");
+        Assert.NotNull(stream.Read().Result);
+        Assert.Equal(4,stream.Read().Result!.SpeedChars);
+    }
+
+    [Fact] public void SinglePositionDeduplicatesRepeatedMistakes()
+    {
+        var s=Start("ab");
+        Type(s,"xyzz");
+        Assert.Equal(0,s.Read().Accuracy);
+        Type(s,"ab");
         var r=s.Read().Result!;
-        Assert.Equal(right,r.Correct);
-        Assert.Equal(total,r.Total);
-        Assert.Equal(missing,r.Missing);
-        Assert.Equal(extra,r.Extra);
+        Assert.Equal(2,r.Total);
+        Assert.Equal(1,r.Correct);
+        Assert.Single(r.Keys["a"]);
+        Assert.False(r.Keys["a"].Single().Correct);
+        Assert.Equal("x",r.Keys["a"].Single().Mistake);
+        Assert.Null(r.Keys["a"].Single().Gap);
+        Assert.Equal(100,r.Keys["b"].Single().Gap);
     }
-    [Fact] public void Timing()
+
+    [Fact] public void CleanGapsExcludePostErrorAndCrossSpacePreserved()
     {
-        var s=Start("internationalization");
-        Type(s,"im\bnternationalization ");
-        Assert.Equal(100,s.Read().Result!.RepairMs);
-    }
-    [Fact] public void Skipped()
-    {
-        var s=Start("plant"); Type(s,"pl"); s.Send(new("Skip"));
+        var s=Start("ab cd");
+        time.Ms+=100; s.Send(new("a"));
+        time.Ms+=220; s.Send(new("b"));
+        time.Ms+=180; s.Send(new(" "));
+        time.Ms+=240; s.Send(new("x"));
+        time.Ms+=150; s.Send(new("c"));
+        time.Ms+=310; s.Send(new("d"));
         var r=s.Read().Result!;
-        Assert.Equal(2,r.Correct); Assert.Equal(5,r.Total);
-        Assert.Equal(0,r.SpeedChars); Assert.Equal(1,r.Skips);
-        Assert.False(r.Keys.ContainsKey("a"));
+        Assert.Null(r.Keys["a"].Single().Gap);
+        Assert.Equal(220,r.Keys["b"].Single().Gap);
+        Assert.Null(r.Keys["c"].Single().Gap);
+        Assert.Equal(310,r.Keys["d"].Single().Gap);
+
+        var clean=Start("ab cd");
+        time.Ms+=100; clean.Send(new("a"));
+        time.Ms+=200; clean.Send(new("b"));
+        time.Ms+=150; clean.Send(new(" "));
+        time.Ms+=250; clean.Send(new("c"));
+        time.Ms+=180; clean.Send(new("d"));
+        var cr=clean.Read().Result!;
+        Assert.Equal(250,cr.Keys["c"].Single().Gap);
+        Assert.Equal(180,cr.Keys["d"].Single().Gap);
     }
+
+    [Fact] public void DefaultBackspaceClearsFlashWithoutSteppingBack()
+    {
+        var s=Start("cat");
+        Type(s,"c");
+        Assert.Equal(1,s.Read().Caret);
+        Type(s,"x");
+        Assert.Equal("x",s.Read().WrongKey);
+        Type(s,"\b");
+        Assert.Equal(1,s.Read().Caret);
+        Assert.Equal("c",s.Read().Typed);
+        Assert.Null(s.Read().WrongKey);
+        Type(s,"\b");
+        Assert.Equal(1,s.Read().Caret);
+        Assert.Equal("c",s.Read().Typed);
+    }
+
+    [Fact] public void OptInBackspaceGuardsFlashAndPreservesFirstTryStats()
+    {
+        var s=Start("cat dog",settings:new Settings(AllowBackspace:true));
+        Type(s,"c");
+        Type(s,"x");
+        Type(s,"\b");
+        Assert.Equal(1,s.Read().Caret);
+        Assert.Null(s.Read().WrongKey);
+        Type(s,"\b");
+        Assert.Equal(0,s.Read().Caret);
+        Assert.Equal("",s.Read().Typed);
+        Type(s,"\b");
+        Assert.Equal(0,s.Read().Caret);
+        Type(s,"cat ");
+        Type(s,"\b");
+        Assert.Equal(1,s.Read().Index);
+        Assert.Equal(0,s.Read().Caret);
+        Type(s,"dog");
+        var r=s.Read().Result!;
+        Assert.Equal(6,r.Total);
+        Assert.Equal(5,r.Correct);
+        Assert.True(r.Keys["c"].Single().Correct);
+        Assert.False(r.Keys["a"].Single().Correct);
+        Assert.Equal("x",r.Keys["a"].Single().Mistake);
+        Assert.Null(r.Keys["a"].Single().Gap);
+    }
+
+    [Fact] public void SkippedRetainsAttemptedAndExcludesSuffix()
+    {
+        var s=Start("plant");
+        Type(s,"pl");
+        Type(s,"x");
+        s.Send(new("Skip"));
+        var r=s.Read().Result!;
+        Assert.Equal(2,r.Correct);
+        Assert.Equal(5,r.Total);
+        Assert.Equal(0,r.SpeedChars);
+        Assert.Equal(1,r.Skips);
+        Assert.Equal("x",r.Keys["a"].Single().Mistake);
+        Assert.False(r.Keys.ContainsKey("n"));
+        Assert.False(r.Keys.ContainsKey("t"));
+    }
+
+    [Fact] public void DrillBlocksAndSkipRetainsBlockedAttempt()
+    {
+        var s=Start("fj",mode:"指法",drill:true);
+        Type(s,"ggg");
+        Assert.Equal(0,s.Read().Caret);
+        Assert.Equal(0,s.Read().Accuracy);
+        Type(s,"fj");
+        var r=s.Read().Result!;
+        Assert.Equal(1,r.Correct);
+        Assert.Equal(2,r.Total);
+
+        var skipped=Start("fj",mode:"指法",drill:true);
+        Type(skipped,"g");
+        skipped.Send(new("Skip"));
+        Assert.Equal("g",skipped.Read().Result!.Keys["f"].Single().Mistake);
+        Assert.False(skipped.Read().Result!.Keys.ContainsKey("j"));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Pauses(bool refresh)
+    public void PausesDeductExcessIdleAndBlur(bool refresh)
     {
-        var s=Start("cat"); Type(s,"cut ");
+        var s=Start("cat");
+        Type(s,"c");
         for(int i=0;i<119;i++){ time.Ms+=100; if(refresh) s.Read(); }
-        Type(s,"a"); s.Send(new("Blur")); time.Ms+=50000; s.Send(new("Resume"));
-        Type(s," ");
+        Type(s,"a");
+        s.Send(new("Blur"));
+        time.Ms+=50000;
+        s.Send(new("Resume"));
+        Type(s,"t");
         var r=s.Read().Result!;
-        Assert.Equal(5000,r.RepairMs); Assert.Equal(5400,r.ActiveMs);
+        Assert.Equal(5100,r.ActiveMs);
+        Assert.Null(r.Keys["a"].Single().Gap);
+        Assert.Null(r.Keys["t"].Single().Gap);
     }
-    [Fact] public void DrillBlocks()
+
+    [Fact] public void EmptyEditsAndIgnoredKeysDoNotStartClock()
     {
-        var s=Start("fj",true); Type(s,"g"); Assert.Equal(0,s.Read().Caret);
-        Type(s,"fj"); Assert.Equal(1,s.Read().Result!.Correct);
-    }
-    [Fact] public void BacktrackOverMissing()
-    {
-        var s=Start("plant"); Type(s,"pant\b\b\blant ");
-        Assert.Equal(4,s.Read().Result!.Correct);
-        Assert.Equal(1,s.Read().Result!.Missing);
-        Assert.Equal(300,s.Read().Result!.RepairMs);
-    }
-    [Fact] public void TwoExtras()
-    {
-        var s=Start("cat"); Type(s,"catxx\b\b ");
-        Assert.Equal(2,s.Read().Result!.Extra);
-        Assert.Equal(5,s.Read().Result!.Total);
-    }
-    [Fact] public void SkipRetainsBlockedAttempt()
-    {
-        var s=Start("fj",true); Type(s,"g"); s.Send(new("Skip"));
-        Assert.Equal("g",s.Read().Result!.Keys["f"].Single().Mistake);
-        Assert.False(s.Read().Result!.Keys.ContainsKey("j"));
-    }
-    [Fact] public void EmptyEditsDoNotStartClock()
-    {
-        var s=Start("fj",true); s.Send(new("Left")); time.Ms+=10000; Type(s,"fj");
+        var s=Start("fj",mode:"指法",drill:true);
+        s.Send(new("Left"));
+        s.Send(new("\b"));
+        s.Send(new("Enter"));
+        s.Send(new("Delete"));
+        time.Ms+=10000;
+        Type(s,"fj");
         Assert.Equal(100,s.Read().Result!.ActiveMs);
-        s=Start("cat"); Type(s,"\b"); time.Ms+=10000; Type(s,"cat ");
-        Assert.Equal(300,s.Read().Result!.ActiveMs);
+
+        s=Start("cat");
+        Type(s,"\b");
+        time.Ms+=10000;
+        Type(s,"cat");
+        Assert.Equal(200,s.Read().Result!.ActiveMs);
     }
 }

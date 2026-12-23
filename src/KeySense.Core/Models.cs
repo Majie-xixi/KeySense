@@ -1,10 +1,16 @@
 namespace KeySense.Core;
 
+public static class InteractionModels
+{
+    public const string WordEdit = "word-edit";
+    public const string CharBlock = "char-block";
+}
+
 public record Lesson(string Mode, string Text, bool Drill=false, bool Review=false,
     string Focus="", int Stage=0, string Reason="", string MaterialId="", int[]? WordIds=null);
 public record Input(string Key);
 public record Settings(double Threshold=.95, int Samples=30, int IdleSeconds=5, int DailyMinutes=15,
-    double CourseAccuracy=.95,double CourseSpeed=.60)
+    double CourseAccuracy=.95, double CourseSpeed=.60, bool AllowBackspace=false)
 {
     public bool Valid => Threshold is >=.85 and <=1 && Samples is >=10 and <=100 && IdleSeconds is >=2 and <=120 &&
         DailyMinutes is >=1 and <=240 && CourseAccuracy is >=.8 and <=1 && CourseSpeed is >0 and <=1;
@@ -15,7 +21,8 @@ public record Round(Guid Id, DateTimeOffset Date, string Mode, bool Review, int 
     int Missing, int Extra, int Skips, long ActiveMs, long RepairMs, int Repairs,
     int Backspaces, long PauseMs, long AbandonedMs, Dictionary<string,List<Stroke>> Keys,
     Dictionary<string,int> Pairs, Settings Rules, bool Interrupted=false, int Version=1, int[]? WordIds=null,
-    int Score=0,int BestStreak=0,string? AppVersion=null,CourseState? NextCourse=null)
+    int Score=0, int BestStreak=0, string? AppVersion=null, CourseState? NextCourse=null,
+    string InputModel=InteractionModels.WordEdit)
 {
     public double Accuracy => Total==0 ? 0 : Correct/(double)Total;
     public double Wpm => ActiveMs<=0 ? 0 : SpeedChars*12000.0/ActiveMs;
@@ -25,10 +32,10 @@ public record CourseView(string Allowed,string Order,int Samples,double Accuracy
     double RequiredAccuracy,double RequiredSpeed,string Mastered,string Announcement);
 public record LiveStats(int Score,int Streak,int Best,long TodayMs,int DailyMinutes,int[] Heat,
     string Previous,string Upcoming,int Words,int PreviousBest,int Days,
-    int AccuracySamples,int AccuracyHits,bool Correcting,bool CorrectionComplete,CourseView? Course=null);
-public record Snapshot(Lesson Lesson,int Index,string Word,string Typed,int Caret,bool Selected,
+    int AccuracySamples,int AccuracyHits,CourseView? Course=null);
+public record Snapshot(Lesson Lesson,int Index,string Word,string Typed,int Caret,
     bool Paused,bool Idle,string Hint,int TargetIndex,double Accuracy,double Wpm,long ActiveMs,
-    bool[] Good,Round? Result,LiveStats? Live=null);
+    Round? Result,LiveStats? Live=null,bool ExpectingSpace=false,string? WrongKey=null,int WrongPulse=0);
 public interface ISession
 {
     Snapshot Read();
@@ -60,4 +67,29 @@ public interface ITrainer
     string DirectoryPath {get;}
     bool Saving {get;}
     bool Unsaved {get;}
+}
+
+public record ReleaseInfo(
+    string Version,
+    string Tag,
+    string Notes,
+    string AssetName,
+    string DownloadUrl,
+    string? Sha256Url,
+    long SizeBytes,
+    string HtmlUrl);
+
+public record UpdateCheckResult(
+    bool HasUpdate,
+    string CurrentVersion,
+    ReleaseInfo? Latest,
+    string Message);
+
+public interface IUpdater
+{
+    string CurrentVersion {get;}
+    string ReleasesPageUrl {get;}
+    Task<UpdateCheckResult> CheckAsync(CancellationToken ct=default);
+    Task<string> DownloadAndVerifyAsync(ReleaseInfo release,IProgress<double>? progress=null,CancellationToken ct=default);
+    void LaunchApplyAndRestart(string stagingDir,string targetDir,int currentPid);
 }

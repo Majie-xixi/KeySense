@@ -160,7 +160,7 @@ public sealed class Store : IStore
                 JsonSerializer.Serialize(new {r.Id,r.Date,r.Mode,r.Review,r.Stage,r.Focus,r.Total,r.Correct,
                     r.SpeedChars,r.Missing,r.Extra,r.Skips,r.ActiveMs,r.RepairMs,r.Repairs,r.Backspaces,
                     r.PauseMs,r.AbandonedMs,r.Keys.Count,r.Pairs,r.Rules,r.Interrupted,r.Version,r.Wpm,r.Accuracy,
-                    r.Score,r.BestStreak,r.AppVersion,summary=Summary([r])},json)))+"\n");
+                    r.Score,r.BestStreak,r.AppVersion,r.InputModel,summary=Summary([r])},json)))+"\n");
     }
     record KeySummary(string Key,int Count,int Errors,long? MedianMs,Dictionary<string,int> Mistakes);
     static KeySummary[] Summary(IEnumerable<Round> rows)=>rows.SelectMany(r=>r.Keys)
@@ -182,12 +182,15 @@ public sealed class Store : IStore
         var rows=History();
         WriteLogs(rows);
         var now=clock.GetUtcNow();
-        var recent=rows.Where(r=>!r.Interrupted && r.Date>=now.AddDays(-7) && r.Date<=now).ToList();
+        var windowRows=rows.Where(r=>!r.Interrupted && r.Date>=now.AddDays(-7) && r.Date<=now).ToList();
+        var recent=windowRows.Where(r=>r.InputModel==InteractionModels.CharBlock).ToList();
+        int legacyCount=windowRows.Count-recent.Count;
         var report=new StringBuilder("# KeySense · 最近 7 天\n\n请区分训练与复测，结合样本量指出两个弱项，安排 10 分钟训练和换题复测。样本不足时说明原因，不推断实际使用的手指。\n");
+        if(legacyCount>0) report.AppendLine($"\n注：已排除 {legacyCount} 轮旧交互模型（word-edit）记录，避免新旧口径混算。");
         foreach(var mode in recent.GroupBy(r=>r.Mode))
         {
-            report.AppendLine($"\n## {mode.Key}\n\n日期 | 类型 | 首次正确 | WPM | 跳词 | 纠错毫秒\n---|---|---|---|---|---");
-            foreach(var r in mode) report.AppendLine($"{r.Date:MM-dd HH:mm} | {(r.Review?"复测":"训练")} | {r.Correct}/{r.Total} | {r.Wpm:F1} | {r.Skips} | {r.RepairMs}");
+            report.AppendLine($"\n## {mode.Key}\n\n日期 | 类型 | 首击正确 | WPM | 跳过 | 有效秒\n---|---|---|---|---|---");
+            foreach(var r in mode) report.AppendLine($"{r.Date:MM-dd HH:mm} | {(r.Review?"复测":"训练")} | {r.Correct}/{r.Total} | {r.Wpm:F1} | {r.Skips} | {r.ActiveMs/1000d:F1}");
             report.AppendLine("\n### 按键统计\n\n按键 | 样本 | 首错 | 间隔中位数（毫秒） | 误按及次数\n---|---:|---:|---:|---");
             foreach(var k in Summary(mode).OrderByDescending(k=>k.Errors))
             {
@@ -201,7 +204,7 @@ public sealed class Store : IStore
         }
         Write(Path.Combine(Root,"Reports","weekly.md"),report.ToString());
         Write(Path.Combine(Root,"AI","weaknesses.json"),JsonSerializer.Serialize(recent.GroupBy(r=>r.Mode)
-            .Select(g=>new {mode=g.Key,keys=Summary(g),pairs=Pairs(g)}),json));
+            .Select(g=>new {mode=g.Key,inputModel=InteractionModels.CharBlock,keys=Summary(g),pairs=Pairs(g)}),json));
         Warning=null;
     }
 

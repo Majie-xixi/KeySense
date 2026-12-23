@@ -7,73 +7,107 @@ using System.Windows.Documents;
 using System.Windows.Threading;
 using System.Diagnostics;
 using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
 using KeySense.Core;
 
 namespace KeySense.App;
 
 public partial class MainWindow : Window
 {
-    readonly PracticeModel model;
-    ITrainer Trainer=>model.Trainer;
-    static SolidColorBrush Paint(string hex)
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    void UpdateWindowFrame()
     {
-        var b=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-        b.Freeze();return b;
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero) return;
+        int darkMode = lightTheme ? 0 : 1;
+        DwmSetWindowAttribute(handle, 20, ref darkMode, sizeof(int));
+        int roundCorners = 2; // DWMWCP_ROUND
+        DwmSetWindowAttribute(handle, 33, ref roundCorners, sizeof(int));
+        var c = theme.BorderColor;
+        int borderColorRef = c.R | (c.G << 8) | (c.B << 16);
+        DwmSetWindowAttribute(handle, 34, ref borderColorRef, sizeof(int));
     }
-    static readonly Brush Lime=Paint("#C4F57A"), Ink=Paint("#141B23"), Light=Paint("#EEF2F6"),
-        Muted=Paint("#95A1B6"), Red=Paint("#FF8696"), KeyBase=Paint("#242D39"), Home=Paint("#324054");
-    readonly Dictionary<string,Border> caps=[];
-    readonly DispatcherTimer timer=new(){ Interval=TimeSpan.FromMilliseconds(200) };
+
+    void UpdateChromeState()
+    {
+        bool maximized = WindowState == WindowState.Maximized;
+        RootGrid.Margin = maximized && WindowStyle != WindowStyle.None ? new Thickness(7) : new Thickness(0);
+        MaxIcon.Data = Geometry.Parse(maximized
+            ? "M 2.5,2.5 L 2.5,0.5 L 9.5,0.5 L 9.5,7.5 L 7.5,7.5 M 0.5,2.5 L 7.5,2.5 L 7.5,9.5 L 0.5,9.5 Z"
+            : "M 0.5,0.5 L 9.5,0.5 L 9.5,9.5 L 0.5,9.5 Z");
+    }
+
+    readonly PracticeModel model;
+    readonly IUpdater updater;
+    ITrainer Trainer => model.Trainer;
+    ThemePalette theme = ThemePalette.Dark;
+    readonly Dictionary<string, (Border Box, TextBlock Label, Border? Homing)> caps = [];
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     bool closing;
-    public MainWindow(PracticeModel vm)
+    ReleaseInfo? availableRelease;
+    CancellationTokenSource? updateCts;
+    bool updating;
+
+    public MainWindow(PracticeModel vm, IUpdater updater)
     {
         InitializeComponent();
-        model=vm; DataContext=vm;
+        model = vm;
+        this.updater = updater;
+        DataContext = vm;
         BuildKeyboard();
         InitializeStreamView();
-        PreviewMouseMove+=(_,_)=>RestoreHeader();
-        PreviewMouseDown+=(_,_)=>RestoreHeader();
-        DataObject.AddPastingHandler(this,(_,args)=>{args.CancelCommand();RejectBatch();});
-        vm.PropertyChanged+=(_,_)=>Render();
-        PreviewKeyDown+=OnKey;
-        PreviewTextInput+=OnText;
-        Deactivated+=async (_,_)=>await Send("Blur");
-        Closing+=BeforeClosing;
-        timer.Tick+=(_,_)=>{
-            var s=Trainer.Read();
-            if(s.Idle!=model.State.Idle) model.Refresh();
+        ApplyTheme();
+        SourceInitialized += (_, _) => UpdateWindowFrame();
+        StateChanged += (_, _) => UpdateChromeState();
+        PreviewMouseMove += (_, _) => RestoreHeader();
+        PreviewMouseDown += (_, _) => RestoreHeader();
+        DataObject.AddPastingHandler(this, (_, args) => { args.CancelCommand(); RejectBatch(); });
+        vm.PropertyChanged += (_, _) => Render();
+        PreviewKeyDown += OnKey;
+        PreviewTextInput += OnText;
+        Deactivated += async (_, _) => await Send("Blur");
+        Closing += BeforeClosing;
+        timer.Tick += (_, _) =>
+        {
+            var s = Trainer.Read();
+            if (s.Idle != model.State.Idle) model.Refresh();
             else Metrics(s);
         };
         timer.Start();
-        Render();
     }
-    async void BeforeClosing(object? sender,CancelEventArgs e)
+
+    async void BeforeClosing(object? sender, CancelEventArgs e)
     {
-        if(closing) return;
-        e.Cancel=true;
-        if(Trainer.Saving) { closing=false; return; }
-        if(Trainer.IsTest) await Send("Test");
+        if (closing) return;
+        e.Cancel = true;
+        if (Trainer.Saving) { closing = false; return; }
+        if (Trainer.IsTest) await Send("Test");
         await Send("End");
-        if(Trainer.Unsaved && MessageBox.Show("本轮尚未保存，仍要退出吗？","KeySense",MessageBoxButton.YesNo)!=MessageBoxResult.Yes) return;
-        closing=true;
+        if (Trainer.Unsaved && MessageBox.Show("本轮尚未保存，仍要退出吗？", "KeySense", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        closing = true;
         timer.Stop();
-        await Dispatcher.InvokeAsync(Close,DispatcherPriority.Background);
+        await Dispatcher.InvokeAsync(Close, DispatcherPriority.Background);
     }
+
     async Task Send(string action)
     {
         try { await model.Send(action); }
-        catch(Exception ex)
+        catch (Exception ex)
         {
-            MessageBox.Show(ex is System.IO.InvalidDataException?ex.Message:
-                "操作未完成。请检查本地目录及课程文件格式。\n"+ex.GetType().Name,"KeySense");
+            MessageBox.Show(ex is System.IO.InvalidDataException ? ex.Message :
+                "操作未完成。请检查本地目录及课程文件格式。\n" + ex.GetType().Name, "KeySense");
             model.Refresh();
         }
     }
-    async void OnText(object sender,TextCompositionEventArgs e)
+
+    async void OnText(object sender, TextCompositionEventArgs e)
     {
-        if(Overlay.IsVisible || Welcome.IsVisible || e.Text.Length==0) return;
-        e.Handled=true;
-        if(e.Text.Length!=1 || e.Text[0] is <' ' or >'~')
+        if (Overlay.IsVisible || UpdateOverlay.IsVisible || Welcome.IsVisible || e.Text.Length == 0) return;
+        e.Handled = true;
+        if (e.Text.Length != 1 || e.Text[0] is < ' ' or > '~')
         {
             RejectBatch();
             return;
@@ -83,190 +117,406 @@ public partial class MainWindow : Window
         await Send(e.Text);
         DimHeader();
     }
+
     void RejectBatch()
     {
         RestoreHeader();
-        if(!Trainer.Unsaved) Notice.Text="已忽略粘贴或非单键输入。请切换英文布局，逐键练习。";
+        if (!Trainer.Unsaved) Notice.Text = "已忽略粘贴或非单键输入。请切换英文布局，逐键练习。";
     }
-    async void OnKey(object sender,KeyEventArgs e)
+
+    async void OnKey(object sender, KeyEventArgs e)
     {
-        if(e.Key==Key.F11)
+        if (e.Key == Key.F11)
         {
-            e.Handled=true;
-            if(!e.IsRepeat) ToggleFullscreen();
+            e.Handled = true;
+            if (!e.IsRepeat) ToggleFullscreen();
             return;
         }
-        if(Welcome.IsVisible) return;
-        if(Overlay.IsVisible)
+        if (Welcome.IsVisible) return;
+        if (UpdateOverlay.IsVisible)
         {
-            if(e.Key==Key.Escape){Overlay.Visibility=Visibility.Collapsed;e.Handled=true;}
+            if (e.Key == Key.Escape) { CloseUpdateOverlay(); e.Handled = true; }
             return;
         }
-        var modifiers=System.Windows.Input.Keyboard.Modifiers;
-        if((e.Key==Key.V && modifiers.HasFlag(ModifierKeys.Control)) ||
-            (e.Key==Key.Insert && modifiers.HasFlag(ModifierKeys.Shift)))
+        if (Overlay.IsVisible)
         {
-            e.Handled=true;
+            if (e.Key == Key.Escape) { Overlay.Visibility = Visibility.Collapsed; e.Handled = true; }
+            return;
+        }
+        var modifiers = System.Windows.Input.Keyboard.Modifiers;
+        if ((e.Key == Key.V && modifiers.HasFlag(ModifierKeys.Control)) ||
+            (e.Key == Key.Insert && modifiers.HasFlag(ModifierKeys.Shift)))
+        {
+            e.Handled = true;
             RejectBatch();
             return;
         }
-        string? key=e.Key switch
+        string? key = e.Key switch
         {
-            Key.Escape=>"Toggle", Key.Tab=>"Skip", Key.Back=>"\b", Key.Delete=>"Delete",
-            Key.Space=>" ",Key.Enter=>"Enter",Key.Left=>"Left",Key.Right=>"Right",_=>null
+            Key.Escape => "Toggle",
+            Key.Tab => "Skip",
+            Key.Back => "\b",
+            Key.Space => " ",
+            Key.Enter => "Enter",
+            _ => null
         };
-        if(key==null) return;
-        e.Handled=true;
-        if(!e.IsRepeat || e.Key==Key.Back) await Send(key);
-        if(e.Key==Key.Space) DimHeader();
+        if (key == null) return;
+        e.Handled = true;
+        if (!e.IsRepeat || e.Key == Key.Back) await Send(key);
+        if (e.Key == Key.Space) DimHeader();
     }
-    async void ClickAction(object sender,RoutedEventArgs e)
+
+    async void ClickAction(object sender, RoutedEventArgs e)
     {
-        var action=(string)((Button)sender).Tag;
-        switch(action)
+        var action = (string)((Button)sender).Tag;
+        switch (action)
         {
+            case "WinMin": WindowState = WindowState.Minimized; return;
+            case "WinMax": WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; return;
+            case "WinClose": Close(); return;
+            case "Theme": ToggleTheme(); return;
+            case "Update":
+                await Send("Pause");
+                Overlay.Visibility = Visibility.Collapsed;
+                UpdateOverlay.Visibility = Visibility.Visible;
+                await CheckForUpdatesAsync();
+                return;
+            case "UpdateCheck":
+                await CheckForUpdatesAsync();
+                return;
+            case "UpdateInstall":
+                await DownloadAndApplyUpdateAsync();
+                return;
+            case "UpdateWeb":
+                Process.Start(new ProcessStartInfo(availableRelease?.HtmlUrl ?? updater.ReleasesPageUrl) { UseShellExecute = true });
+                return;
+            case "UpdateClose":
+                CloseUpdateOverlay();
+                return;
             case "Chosen":
-                if(StartLevel.SelectedIndex>=0) await Send("Start:"+(StartLevel.SelectedIndex+6));
+                if (StartLevel.SelectedIndex >= 0) await Send("Start:" + (StartLevel.SelectedIndex + 6));
                 return;
             case "Keyboard": ToggleBoard(); return;
             case "History":
                 await Send("Pause");
-                Rows.Text=Trainer.History.Count==0?"还没有训练记录，完成第一轮后回来看看。":
-                    string.Join("\n",Trainer.History.Select(r=>
-                    $"{r.Date:MM-dd HH:mm}     {(r.Mode=="连续"?"全键":r.Mode)} · {(r.Interrupted?"中断":r.Review?"复测":"训练")}      {r.Wpm:F1} WPM      {r.Accuracy:P1}     跳过 {r.Skips}     纠错 {r.RepairMs/1000d:F1} 秒"+
-                    (r.Mode is "连续" or "渐进"?$"     +{r.Score} 分":"")+
-                    (r.AppVersion!=null?$"     v{r.AppVersion}":"")));
-                Overlay.Visibility=Visibility.Visible;
+                Rows.Text = Trainer.History.Count == 0
+                    ? "还没有训练记录，完成第一轮后回来看看。"
+                    : string.Join("\n", Trainer.History.Select(r =>
+                        $"{r.Date:MM-dd HH:mm}   {(r.Mode == "连续" ? "全键" : r.Mode)} · {(r.Interrupted ? "中断" : r.Review ? "复测" : "训练")}   {r.Wpm,5:F1} WPM   {r.Accuracy,6:P1}   跳过 {r.Skips}   " +
+                        (r.InputModel == InteractionModels.CharBlock ? $"首错 {r.Total - r.Correct}" : $"纠错 {r.RepairMs / 1000d:F1}s") +
+                        (r.Mode is "连续" or "渐进" ? $"   +{r.Score} 分" : "") +
+                        (r.AppVersion != null ? $"   v{r.AppVersion}" : "")));
+                Overlay.Visibility = Visibility.Visible;
                 return;
             case "Folder":
-                Process.Start(new ProcessStartInfo(Trainer.DirectoryPath){UseShellExecute=true});return;
-            case "Close": Overlay.Visibility=Visibility.Collapsed;return;
+                Process.Start(new ProcessStartInfo(Trainer.DirectoryPath) { UseShellExecute = true }); return;
+            case "Close": Overlay.Visibility = Visibility.Collapsed; return;
             case "Export":
-                await Send(action); ReportStatus.Text=Trainer.Notice;return;
-            default: await Send(action);return;
+                await Send(action); ReportStatus.Text = Trainer.Notice; return;
+            default: await Send(action); return;
         }
     }
-    static Visibility Show(bool value)=>value?Visibility.Visible:Visibility.Collapsed;
+
+    void CloseUpdateOverlay()
+    {
+        updateCts?.Cancel();
+        updateCts = null;
+        UpdateOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    async Task CheckForUpdatesAsync()
+    {
+        if (updating) return;
+        updating = true;
+        availableRelease = null;
+        updateCts?.Cancel();
+        updateCts = new CancellationTokenSource();
+        UpdateSummary.Text = $"当前版本  v{updater.CurrentVersion}";
+        UpdateStatus.Text = "正在检查 GitHub Releases…";
+        UpdateStatus.Foreground = theme.Secondary;
+        UpdateInstall.Visibility = Visibility.Collapsed;
+        UpdateProgressBox.Visibility = Visibility.Collapsed;
+        UpdateNotesBox.Visibility = Visibility.Collapsed;
+        UpdateRecheck.IsEnabled = false;
+        try
+        {
+            var result = await updater.CheckAsync(updateCts.Token);
+            UpdateStatus.Text = result.Message;
+            if (result.HasUpdate && result.Latest is { } latest)
+            {
+                availableRelease = latest;
+                double mb = latest.SizeBytes > 0 ? latest.SizeBytes / (1024d * 1024d) : 0;
+                UpdateSummary.Text = $"v{updater.CurrentVersion}  →  {latest.Tag}" + (mb > 0 ? $"   ({mb:F1} MB)" : "");
+                UpdateStatus.Foreground = theme.Correct;
+                UpdateInstall.Visibility = Visibility.Visible;
+                if (!string.IsNullOrWhiteSpace(latest.Notes))
+                {
+                    UpdateNotes.Text = latest.Notes.Trim();
+                    UpdateNotesBox.Visibility = Visibility.Visible;
+                }
+            }
+            else
+            {
+                UpdateStatus.Foreground = theme.Secondary;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateStatus.Text = "已取消检查";
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus.Foreground = theme.Error;
+            UpdateStatus.Text = ex.Message;
+        }
+        finally
+        {
+            updating = false;
+            UpdateRecheck.IsEnabled = true;
+        }
+    }
+
+    async Task DownloadAndApplyUpdateAsync()
+    {
+        if (updating || availableRelease is not { } release) return;
+        updating = true;
+        updateCts?.Cancel();
+        updateCts = new CancellationTokenSource();
+        UpdateInstall.IsEnabled = false;
+        UpdateRecheck.IsEnabled = false;
+        UpdateProgressBox.Visibility = Visibility.Visible;
+        UpdateProgressFill.Width = 0;
+        UpdateStatus.Foreground = theme.Secondary;
+        UpdateStatus.Text = "正在下载安装包…";
+        try
+        {
+            double barMax = UpdateProgressBox.ActualWidth > 0 ? UpdateProgressBox.ActualWidth : 468;
+            var progress = new Progress<double>(ratio =>
+            {
+                UpdateProgressFill.Width = barMax * Math.Clamp(ratio, 0, 1);
+                UpdateStatus.Text = ratio < 0.88 ? $"正在下载安装包…  {ratio / 0.88:P0}" :
+                    ratio < 0.96 ? "正在校验 SHA-256 并解压…" : "校验通过，准备重启应用…";
+            });
+            string stagedDir = await updater.DownloadAndVerifyAsync(release, progress, updateCts.Token);
+            if (Trainer.IsTest) await Send("Test");
+            await Send("End");
+            if (Trainer.Unsaved)
+            {
+                UpdateStatus.Foreground = theme.Error;
+                UpdateStatus.Text = "当前训练记录尚未保存，请先重试保存后再更新";
+                return;
+            }
+            updater.LaunchApplyAndRestart(stagedDir, AppContext.BaseDirectory, Environment.ProcessId);
+            closing = true;
+            timer.Stop();
+            Close();
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateStatus.Text = "已取消下载";
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus.Foreground = theme.Error;
+            UpdateStatus.Text = ex.Message;
+        }
+        finally
+        {
+            updating = false;
+            UpdateInstall.IsEnabled = true;
+            UpdateRecheck.IsEnabled = true;
+        }
+    }
+
+    static Visibility Show(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+
     void Metrics(Snapshot s)
     {
-        if(s.Live is {} live) StreamMetrics(live);
-        Speed.Text=s.Wpm.ToString("0");
-        bool running=s.Live!=null && s.Result==null;
-        Accuracy.Text=running && s.Live!.AccuracySamples==0?"—":s.Accuracy.ToString("0.0%");
-        AccuracyLabel.Text=running?$"首击准确率   {s.Live!.AccuracyHits}/{s.Live.AccuracySamples}":"首次准确率";
-        Duration.Text=$"{s.ActiveMs/60000:00}:{s.ActiveMs/1000%60:00}";
+        if (s.Live is { } live) StreamMetrics(live);
+        Speed.Text = s.Wpm.ToString("0");
+        bool running = s.Live != null && s.Result == null;
+        Accuracy.Text = running && s.Live!.AccuracySamples == 0 ? "—" : s.Accuracy.ToString("0.0%");
+        AccuracyLabel.Text = running ? $"首击 {s.Live!.AccuracyHits}/{s.Live.AccuracySamples}" : "首击准确率";
+        Duration.Text = $"{s.ActiveMs / 60000:00}:{s.ActiveMs / 1000 % 60:00}";
     }
+
     void Render()
     {
-        var s=model.State;
-        var lesson=s.Lesson;
+        var s = model.State;
+        var lesson = s.Lesson;
         Metrics(s);
-        Welcome.Visibility=Show(Trainer.NeedsStart);
-        Trial.Content=Trainer.IsTest?"退出测试":"测试模式";
-        Trial.Foreground=Trainer.IsTest?Gold:Muted;
-        TrialStart.Content=Trainer.IsTest?"退出测试 · 当前不记录":"测试模式 · 不记录";
-        HistoryButton.IsEnabled=!Trainer.IsTest;
-        foreach(var b in new[]{Gradual,Flow,Finger,English,Course})
+        Welcome.Visibility = Show(Trainer.NeedsStart);
+        Trial.Content = Trainer.IsTest ? "退出测试" : "测试模式";
+        Trial.Foreground = Trainer.IsTest ? theme.Accent : theme.Secondary;
+        TrialStart.Content = Trainer.IsTest ? "退出测试 · 当前不记录" : "测试模式 · 不记录";
+        HistoryButton.IsEnabled = !Trainer.IsTest;
+        foreach (var b in new[] { Gradual, Flow, Finger, English, Course })
         {
-            bool active=(string)b.Tag==lesson.Mode;
-            b.Background=active?Lime:KeyBase;
-            b.Foreground=active?Ink:Light;
+            bool active = (string)b.Tag == lesson.Mode;
+            b.Background = active ? theme.AccentSoft : Brushes.Transparent;
+            b.Foreground = active ? theme.Accent : theme.Secondary;
+            b.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
         }
-        TitleBlock.Text=lesson.Drill?$"指法练习   /   {lesson.Focus.ToUpperInvariant()}":
-            lesson.Mode=="专项"?"专项训练":"英文盲打";
-        Reason.Text=lesson.Reason;
-        Retry.Visibility=Show(Trainer.Unsaved);
-        Next.Visibility=Show(s.Result!=null && !Trainer.Unsaved);
-        Pause.Visibility=Skip.Visibility=Show(s.Result==null);
-        Pause.Content=s.Paused?"继续  Esc":"暂停  Esc";
-        Unlock.Visibility=Show(lesson.Drill);
-        Unlock.Content=Trainer.NextKeys.Length==0?"已全部解锁":"解锁下一组   "+Trainer.NextKeys+"   →";
-        Unlock.IsEnabled=Trainer.NextKeys.Length>0;
-        Notice.Text=Trainer.Saving?"正在保存…":Trainer.Notice!=""?Trainer.Notice:
-            "F 和 J 是基准键    ·    绿色为下一键，红色为需要修正的输入";
-        string[] words=lesson.Text.Split(' ');
-        Count.Text=$"{s.Index+1:00} / {words.Length:00}";
-        Prompt.Inlines.Clear(); Entry.Inlines.Clear(); Guide.ToolTip=null; Guide.Foreground=Muted;
-        if(RenderStream(s)) return;
-        if(s.Result is {} r)
+        TitleBlock.Text = lesson.Drill ? $"指法练习 / {lesson.Focus.ToUpperInvariant()}" :
+            lesson.Mode == "专项" ? "专项训练" : "英文盲打";
+        Reason.Text = lesson.Reason;
+        Retry.Visibility = Show(Trainer.Unsaved);
+        Next.Visibility = Show(s.Result != null && !Trainer.Unsaved);
+        Pause.Visibility = Skip.Visibility = Show(s.Result == null);
+        Pause.Content = s.Paused ? "继续  Esc" : "暂停  Esc";
+        Unlock.Visibility = Show(lesson.Drill);
+        Unlock.Content = Trainer.NextKeys.Length == 0 ? "已全部解锁" : $"解锁下一组  {Trainer.NextKeys}";
+        Unlock.IsEnabled = Trainer.NextKeys.Length > 0;
+        Notice.Text = Trainer.Saving ? "正在保存…" : Trainer.Notice != "" ? Trainer.Notice :
+            "F 和 J 是基准键  ·  敲对变绿前进，敲错标红提示";
+        string[] words = lesson.Text.Split(' ');
+        Count.Text = $"{s.Index + 1:00} / {words.Length:00}";
+        Prompt.Inlines.Clear();
+        Entry.Inlines.Clear();
+        Guide.ToolTip = null;
+        Guide.Foreground = theme.Secondary;
+        if (RenderStream(s)) return;
+        if (s.Result is { } r)
         {
-            Prompt.Inlines.Add(new Run(r.Interrupted?"训练中止":"本轮完成"){Foreground=Lime,FontFamily=FontFamily});
-            Entry.Inlines.Add(new Run($"首次正确 {r.Correct}/{r.Total}     跳过 {r.Skips}     纠错 {r.Repairs} 次 · {r.RepairMs/1000d:F1} 秒"){FontFamily=FontFamily,FontSize=17});
-            Guide.Text=Trainer.Unsaved?Trainer.Notice:Trainer.Progress!=""?Trainer.Progress:"按 Enter 进入下一轮，或选择重练";
-            Guide.ToolTip=Guide.Text;
-            Highlight("");return;
-        }
-        if(s.Paused)
-        {
-            Prompt.Inlines.Add(new Run("已暂停"){FontFamily=FontFamily});
-            Guide.Text="按 Esc 继续";Highlight("");return;
-        }
-        int target=s.TargetIndex;
-        Prompt.FontSize=lesson.Drill?36:27;
-        int start=Math.Max(0,s.Index-1),size=0;
-        for(int i=start;i<words.Length;i++)
-        {
-            if(size+words[i].Length> (lesson.Drill?76:92) && i>s.Index) break;
-            if(i!=start) Prompt.Inlines.Add(" ");
-            for(int p=0;p<words[i].Length;p++)
+            Prompt.Foreground = theme.Accent;
+            Prompt.FontFamily = FontFamily;
+            Prompt.Text = r.Interrupted ? "训练中止" : "本轮完成";
+            Entry.Inlines.Add(new Run($"首击正确 {r.Correct}/{r.Total}   ·   跳过 {r.Skips}   ·   有效 {r.ActiveMs / 1000d:F1} 秒")
             {
-                bool current=i==s.Index && p==target;
-                var run=new Run(words[i][p].ToString()){
-                    Foreground=current?Ink:i<s.Index || i==s.Index && p<target?Lime:i==s.Index?Light:Muted,
-                    Background=current?Lime:Brushes.Transparent};
+                FontFamily = FontFamily,
+                FontSize = 15,
+                Foreground = theme.Secondary
+            });
+            Guide.Text = Trainer.Unsaved ? Trainer.Notice : Trainer.Progress != "" ? Trainer.Progress : "按 Enter 进入下一轮，或选择重练";
+            Guide.ToolTip = Guide.Text;
+            Highlight("");
+            return;
+        }
+        Prompt.Foreground = theme.Text;
+        Prompt.FontFamily = new FontFamily("Cascadia Mono, JetBrains Mono, Consolas");
+        if (s.Paused)
+        {
+            Prompt.Foreground = theme.Secondary;
+            Prompt.FontFamily = FontFamily;
+            Prompt.Text = "已暂停";
+            Guide.Text = "按 Esc 继续";
+            Highlight("");
+            return;
+        }
+        int target = s.TargetIndex;
+        bool wrong = s.WrongKey != null;
+        Prompt.FontSize = lesson.Drill ? 34 : 26;
+        int start = Math.Max(0, s.Index - 1), size = 0;
+        bool renderedActiveSpace = false;
+        for (int i = start; i < words.Length; i++)
+        {
+            if (size + words[i].Length > (lesson.Drill ? 76 : 92) && i > s.Index) break;
+            if (i != start)
+            {
+                if (i - 1 == s.Index && s.ExpectingSpace)
+                {
+                    Prompt.Inlines.Add(new Run(" ") { Background = wrong ? theme.Error : theme.Accent });
+                    renderedActiveSpace = true;
+                }
+                else Prompt.Inlines.Add(" ");
+            }
+            for (int p = 0; p < words[i].Length; p++)
+            {
+                bool current = i == s.Index && p == target && !s.ExpectingSpace;
+                var run = new Run(words[i][p].ToString())
+                {
+                    Foreground = current ? (wrong ? theme.Error : theme.AccentInk) :
+                        i < s.Index || i == s.Index && p < target ? theme.Correct :
+                        i == s.Index ? theme.Text : theme.Muted,
+                    Background = current ? (wrong ? theme.ErrorBg : theme.Accent) : Brushes.Transparent
+                };
                 Prompt.Inlines.Add(run);
             }
-            size+=words[i].Length+1;
+            size += words[i].Length + 1;
         }
-        if(!lesson.Drill)
-        {
-            for(int p=0;p<=s.Typed.Length;p++)
-            {
-                if(p==s.Caret && !s.Selected) Entry.Inlines.Add(new Run("│"){Foreground=Lime});
-                if(p==s.Typed.Length) break;
-                bool select=p==s.Caret && s.Selected;
-                Entry.Inlines.Add(new Run(s.Typed[p].ToString()){Foreground=select?Ink:s.Good[p]?Lime:Red,Background=select?Red:Brushes.Transparent});
-            }
-        }
-        string key=target>=s.Word.Length?"Space":s.Word[target].ToString().ToUpperInvariant();
+        if (s.ExpectingSpace && !renderedActiveSpace)
+            Prompt.Inlines.Add(new Run(" ") { Background = wrong ? theme.Error : theme.Accent });
+        string key = s.ExpectingSpace ? "Space" : s.Word[target].ToString().ToUpperInvariant();
         Highlight(key);
-        Guide.Text=s.Idle?"已自动暂停，继续输入即可恢复":s.Hint!=""?s.Hint:lesson.Drill?
-            $"{FingerName(key)}   ·   按 {key} 键，敲对后继续":
-            target<s.Word.Length && char.IsAsciiLetterUpper(s.Word[target])?$"按 Shift + {key} 输入大写字母":
-            !caps.ContainsKey(key)?$"请输入英文字符  {key}":
-            "输入当前单词，按空格提交    ·    ← → 移动光标";
+        Guide.Foreground = s.Hint != "" ? theme.Error : theme.Secondary;
+        Guide.Text = s.Idle ? "已自动暂停，继续输入即可恢复" :
+            s.Hint != "" ? $"{s.Hint}  ·  目标 {key}" :
+            s.ExpectingSpace ? "按空格继续" :
+            lesson.Drill ? $"{FingerName(key)}  ·  按 {key} 键" :
+            char.IsAsciiLetterUpper(s.Word[target]) ? $"按 Shift + {key} 输入大写字母" :
+            !caps.ContainsKey(key) ? $"请输入英文字符 {key}" :
+            $"{FingerName(key)}  ·  敲对当前字符前进";
     }
 
     static string FingerName(string key)
     {
-        string[] groups=["QAZ","WSX","EDC","RFVTGB","YHNUJM","IK,","OL.","P;/"];
-        string[] names=["左手小指","左手无名指","左手中指","左手食指","右手食指","右手中指","右手无名指","右手小指"];
-        int i=Array.FindIndex(groups,g=>g.Contains(key));
-        return i<0?"拇指":names[i];
+        string[] groups = ["QAZ", "WSX", "EDC", "RFVTGB", "YHNUJM", "IK,", "OL.", "P;/"];
+        string[] names = ["左手小指", "左手无名指", "左手中指", "左手食指", "右手食指", "右手中指", "右手无名指", "右手小指"];
+        int i = Array.FindIndex(groups, g => g.Contains(key));
+        return i < 0 ? "拇指" : names[i];
     }
+
     void Highlight(string key)
     {
-        foreach(var (name,box) in caps)
+        foreach (var (name, cap) in caps)
         {
-            bool active=name==key;
-            box.Background=active?Lime:name is "F" or "J"?Home:KeyBase;
-            ((TextBlock)box.Child).Foreground=active?Ink:Light;
+            bool active = name == key;
+            cap.Box.Background = active ? theme.Accent : name is "F" or "J" ? theme.HomeKeyBg : theme.KeyBg;
+            cap.Box.BorderBrush = active ? theme.Accent : theme.KeyBorder;
+            cap.Label.Foreground = active ? theme.AccentInk : theme.Text;
+            if (cap.Homing != null)
+                cap.Homing.Background = active ? theme.AccentInk : theme.Secondary;
         }
     }
+
     void BuildKeyboard()
     {
-        foreach(var line in new[]{"Q W E R T Y U I O P","A S D F G H J K L ;","Z X C V B N M , . /","Space"})
+        foreach (var line in new[] { "Q W E R T Y U I O P", "A S D F G H J K L ;", "Z X C V B N M , . /", "Space" })
         {
-            var strip=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,
-                Margin=new Thickness(line[0] switch{'A'=>34,'Z'=>84,_=>0},0,0,0)};
-            foreach(var name in line.Split(' '))
+            var strip = new StackPanel
             {
-                var label=new TextBlock{Text=name,FontFamily=new FontFamily("Consolas"),FontSize=19,
-                    HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
-                if(name is "F" or "J") label.TextDecorations=TextDecorations.Underline;
-                caps[name]=new Border{Child=label,Width=name=="Space"?352:73,Height=48,Margin=new Thickness(4),
-                    CornerRadius=new CornerRadius(9),BorderBrush=Paint("#0B0E13"),BorderThickness=new Thickness(0,0,0,3)};
-                strip.Children.Add(caps[name]);
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(line[0] switch { 'A' => 28, 'Z' => 68, _ => 0 }, 0, 0, 0)
+            };
+            foreach (var name in line.Split(' '))
+            {
+                var label = new TextBlock
+                {
+                    Text = name == "Space" ? "" : name,
+                    FontFamily = new FontFamily("Cascadia Mono, JetBrains Mono, Consolas"),
+                    FontSize = 14,
+                    FontWeight = FontWeights.Medium,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Border? homing = null;
+                var inner = new Grid();
+                inner.Children.Add(label);
+                if (name is "F" or "J")
+                {
+                    homing = new Border
+                    {
+                        Width = 10,
+                        Height = 2,
+                        CornerRadius = new CornerRadius(1),
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Bottom,
+                        Margin = new Thickness(0, 0, 0, 7)
+                    };
+                    inner.Children.Add(homing);
+                }
+                var box = new Border
+                {
+                    Child = inner,
+                    Width = name == "Space" ? 310 : 62,
+                    Height = 44,
+                    Margin = new Thickness(3),
+                    CornerRadius = new CornerRadius(8),
+                    BorderThickness = new Thickness(1, 1, 1, 2.5)
+                };
+                caps[name] = (box, label, homing);
+                strip.Children.Add(box);
             }
             Keyboard.Children.Add(strip);
         }
@@ -276,78 +526,90 @@ public partial class MainWindow : Window
     {
         try
         {
-            if(!Welcome.IsVisible || StartLevel.Items.Count!=21) throw new InvalidOperationException();
+            if (!Welcome.IsVisible || StartLevel.Items.Count != 21) throw new InvalidOperationException();
             void Capture(string preview)
             {
-                var panel=(FrameworkElement)Content;
+                var panel = (FrameworkElement)Content;
                 panel.UpdateLayout();
-                var image=new RenderTargetBitmap((int)panel.ActualWidth,(int)panel.ActualHeight,96,96,PixelFormats.Pbgra32);
+                var image = new RenderTargetBitmap((int)panel.ActualWidth, (int)panel.ActualHeight, 96, 96, PixelFormats.Pbgra32);
                 image.Render(panel);
-                var encoder=new PngBitmapEncoder();
+                var encoder = new PngBitmapEncoder();
                 encoder.Frames.Add(BitmapFrame.Create(image));
-                using var file=System.IO.File.Create(preview);
+                using var file = System.IO.File.Create(preview);
                 encoder.Save(file);
             }
-            var preview=Environment.GetEnvironmentVariable("KEYSENSE_PREVIEW");
-            if(preview!=null) Capture(preview+".welcome.png");
+            var preview = Environment.GetEnvironmentVariable("KEYSENSE_PREVIEW");
+            if (preview != null) Capture(preview + ".welcome.png");
             await Send("Test");
             await Send("Start:14");
             await Send("Advance");
             await Send("Back");
-            if(!Trainer.IsTest || model.State.Lesson.Stage!=14) throw new InvalidOperationException();
+            if (!Trainer.IsTest || model.State.Lesson.Stage != 14) throw new InvalidOperationException();
             await Send("Test");
-            if(!Trainer.NeedsStart || Trainer.History.Count>0) throw new InvalidOperationException();
+            if (!Trainer.NeedsStart || Trainer.History.Count > 0) throw new InvalidOperationException();
             await Send("Start:6");
-            if(model.State.Live?.Course?.Allowed!="eniarl") throw new InvalidOperationException();
-            if(preview!=null) Capture(preview);
-            if(model.State.Live==null || Lane.Visibility!=Visibility.Visible ||
-                Points.TranslatePoint(new Point(),this).X>=ActualWidth || Duration.TranslatePoint(new Point(),this).X>=ActualWidth)
+            if (model.State.Live?.Course?.Allowed != "eniarl") throw new InvalidOperationException();
+            if (preview != null)
+            {
+                Capture(preview);
+                ToggleTheme();
+                Capture(preview + ".light.png");
+                ToggleTheme();
+            }
+            if (model.State.Live == null || Lane.Visibility != Visibility.Visible ||
+                Points.TranslatePoint(new Point(), this).X >= ActualWidth || Duration.TranslatePoint(new Point(), this).X >= ActualWidth)
                 throw new InvalidOperationException();
             void EmitText(string value)
             {
-                var composition=new TextComposition(InputManager.Current,this,value);
-                RaiseEvent(new TextCompositionEventArgs(InputManager.Current.PrimaryKeyboardDevice,composition)
-                    { RoutedEvent=TextCompositionManager.PreviewTextInputEvent });
+                var composition = new TextComposition(InputManager.Current, this, value);
+                RaiseEvent(new TextCompositionEventArgs(InputManager.Current.PrimaryKeyboardDevice, composition)
+                { RoutedEvent = TextCompositionManager.PreviewTextInputEvent });
             }
             EmitText("note seat pocket");
-            if(model.State.Typed!="" || model.State.Live.Score!=0 || !Notice.Text.Contains("忽略"))
+            if (model.State.Typed != "" || model.State.Live.Score != 0 || !Notice.Text.Contains("忽略"))
                 throw new InvalidOperationException();
-            var words=model.State.Lesson.Text.Split(' ');
-            foreach(char c in words[0]) EmitText(c.ToString());
-            if(!dimmed) throw new InvalidOperationException();
-            EmitText("x");
+            var words = model.State.Lesson.Text.Split(' ');
+            foreach (char c in words[0][..^1]) EmitText(c.ToString());
+            if (!dimmed) throw new InvalidOperationException();
+            int caretBefore = model.State.Caret;
+            int earned = model.State.Live!.Score;
+            char expectedLast = words[0][^1];
+            string wrongChar = expectedLast == 'x' ? "z" : "x";
+            EmitText(wrongChar);
             EmitText(" ");
-            int earned=model.State.Live!.Score;
-            if(dimmed || !Guide.Text.Contains("退格")) throw new InvalidOperationException();
+            if (dimmed || model.State.Caret != caretBefore || model.State.WrongKey == null || model.State.Live!.Score != earned)
+                throw new InvalidOperationException();
             await Send("\b");
-            if(!Guide.Text.Contains("已改对") || model.State.Live!.Score!=earned)
+            if (model.State.Caret != caretBefore || model.State.WrongKey != null || model.State.Live!.Score != earned)
                 throw new InvalidOperationException();
+            EmitText(expectedLast.ToString());
+            if (!model.State.ExpectingSpace) throw new InvalidOperationException();
             EmitText(" ");
-            if(model.State.Index!=1 || model.State.Typed!="") throw new InvalidOperationException();
+            if (model.State.Index != 1 || model.State.Typed != "") throw new InvalidOperationException();
             await Send("Pause");
-            if(dimmed) throw new InvalidOperationException();
+            if (dimmed) throw new InvalidOperationException();
             await Send("Resume");
-            foreach(char c in string.Join(" ",words.Skip(1))+" ") await Send(c.ToString());
-            if(model.State.Result!=null || Trainer.History.Count!=1) throw new InvalidOperationException();
+            foreach (char c in string.Join(" ", words.Skip(1)) + " ") await Send(c.ToString());
+            if (model.State.Result != null || Trainer.History.Count != 1) throw new InvalidOperationException();
             await Send("End");
-            if(model.State.Result==null) throw new InvalidOperationException();
+            if (model.State.Result == null) throw new InvalidOperationException();
             await Send("指法");
-            foreach(char c in model.State.Lesson.Text.Replace(" ",""))
+            foreach (char c in model.State.Lesson.Text.Replace(" ", ""))
             {
-                var composition=new TextComposition(InputManager.Current,this,c.ToString());
-                RaiseEvent(new TextCompositionEventArgs(InputManager.Current.PrimaryKeyboardDevice,composition)
-                    { RoutedEvent=TextCompositionManager.PreviewTextInputEvent });
+                var composition = new TextComposition(InputManager.Current, this, c.ToString());
+                RaiseEvent(new TextCompositionEventArgs(InputManager.Current.PrimaryKeyboardDevice, composition)
+                { RoutedEvent = TextCompositionManager.PreviewTextInputEvent });
             }
-            while(Trainer.Saving) await Task.Delay(10);
-            if(!Prompt.Text.Contains("本轮完成") || !Guide.Text.Contains("复测"))
+            while (Trainer.Saving) await Task.Delay(10);
+            if (!Prompt.Text.Contains("本轮完成") || !Guide.Text.Contains("复测"))
                 throw new InvalidOperationException();
-            if(model.State.Result?.Accuracy!=1 || Trainer.History.Count!=2) throw new InvalidOperationException();
+            if (model.State.Result?.Accuracy != 1 || Trainer.History.Count != 2) throw new InvalidOperationException();
             await Send("英文");
             await Send("Export");
-            if(model.State.Lesson.Mode!="英文" || !System.IO.File.Exists(System.IO.Path.Combine(Trainer.DirectoryPath,"Reports","weekly.md")))
+            if (model.State.Lesson.Mode != "英文" || !System.IO.File.Exists(System.IO.Path.Combine(Trainer.DirectoryPath, "Reports", "weekly.md")))
                 throw new InvalidOperationException();
             Application.Current.Shutdown(0);
         }
-        catch {Application.Current.Shutdown(2);}
+        catch { Application.Current.Shutdown(2); }
     }
 }

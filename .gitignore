@@ -1,6 +1,7 @@
 # Only reviewed project files belong at the repository root.
 /*
 !/.gitignore
+!/.github/
 !/README.md
 !/CHANGELOG.md
 !/LICENSE

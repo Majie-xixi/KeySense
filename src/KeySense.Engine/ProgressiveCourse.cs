@@ -24,7 +24,8 @@ internal sealed class ProgressiveCourse
         rules=settings;
         rng=random;
         State=state;
-        foreach(var round in history.AsEnumerable().Reverse().Where(r=>r.Mode=="渐进"))
+        foreach(var round in history.AsEnumerable().Reverse()
+            .Where(r=>r.Mode=="渐进" && r.InputModel==InteractionModels.CharBlock))
             foreach(var pair in round.Keys)
                 foreach(var stroke in pair.Value) Observe(pair.Key[0],stroke);
     }

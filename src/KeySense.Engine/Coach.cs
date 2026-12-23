@@ -14,7 +14,7 @@ public static class Coach
 
     public static List<string> UnlockReasons(List<Round> history,int stage,Settings cfg)
     {
-        var recent=history.Where(r=>r.Mode=="指法" && r.Stage==stage && !r.Interrupted).ToList();
+        var recent=history.Where(r=>r.Mode=="指法" && r.Stage==stage && !r.Interrupted && r.InputModel==InteractionModels.CharBlock).ToList();
         var two=recent.Take(2).ToArray();
         List<string> reasons=[];
         if(two.Length==0) return ["请先完成两轮指法"];
@@ -60,7 +60,7 @@ public static class Coach
     public static (string key,string why) Priority(IEnumerable<Round> rounds, DateTimeOffset now)
     {
         int[] intervals=[10,1440,4320,10080,20160,43200];
-        var ranked=rounds.Where(r=>!r.Interrupted).SelectMany(r=>r.Keys.Select(p=>(r,p.Key,p.Value)))
+        var ranked=rounds.Where(r=>!r.Interrupted && r.InputModel==InteractionModels.CharBlock).SelectMany(r=>r.Keys.Select(p=>(r,p.Key,p.Value)))
             .GroupBy(t=>t.Key).Select(g=>{
                 var data=g.SelectMany(t=>t.Value.AsEnumerable().Reverse()).Take(100).ToArray();
                 var gaps=data.Where(x=>x.Gap!=null).Select(x=>x.Gap!.Value).Order().ToArray();
@@ -79,7 +79,7 @@ public static class Coach
 
     public static Lesson Make(string mode,int stage,List<Round> history,Random random,DateTimeOffset now)
     {
-        var prior=history.Where(r=>r.Mode==mode && !r.Interrupted).ToList();
+        var prior=history.Where(r=>r.Mode==mode && !r.Interrupted && r.InputModel==InteractionModels.CharBlock).ToList();
         var (weak,why)=Priority(prior,now);
         bool drill=mode=="指法";
         var previous=prior.FirstOrDefault(r=>!drill || r.Stage==stage);

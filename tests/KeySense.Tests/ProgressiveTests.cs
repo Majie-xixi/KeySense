@@ -146,7 +146,6 @@ public class ProgressiveTests
                 if(c=='a')
                 {
                     await t.Dispatch("x");
-                    await t.Dispatch("\b");
                 }
                 clock.Ms+=200;
                 await t.Dispatch(c.ToString());
@@ -175,5 +174,19 @@ public class ProgressiveTests
         Assert.Equal(saved.TodayMs,again.Read().Live!.TodayMs);
         Assert.Equal(saved.Course!.Allowed,again.Read().Live!.Course!.Allowed);
         Assert.Equal(saved.Heat,again.Read().Live!.Heat);
+    }
+
+    [Fact] public async Task LegacyWordEditRoundsAreIsolated()
+    {
+        var db=new Store(root,clock);
+        var legacy=new Round(Guid.NewGuid(),clock.GetLocalNow(),"渐进",false,6,"e","legacy",
+            60,60,60,0,0,0,12000,0,0,0,0,0,
+            new(){["e"]=Enumerable.Repeat(new Stroke(true,200,null),60).ToList()},
+            new(),new Settings(),Version:2,InputModel:InteractionModels.WordEdit);
+        db.Save(legacy);
+        var t=Open();
+        await t.Dispatch("Start:6");
+        Assert.Equal(0,t.Read().Live!.Heat['e'-'a']);
+        Assert.Equal(0,t.Read().Live!.Course!.Samples);
     }
 }

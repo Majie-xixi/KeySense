@@ -16,8 +16,11 @@ public partial class App : Application
         if(e.Args.Contains("--smoke")) root=Path.Combine(Path.GetTempPath(),"ks-demo-"+Guid.NewGuid());
         try
         {
+            var version=typeof(App).Assembly.GetName().Version?.ToString(3)??"0.0.0";
             var services=new ServiceCollection().AddSingleton(TimeProvider.System)
-                .AddSingleton<IStore>(sp=>new Store(root,sp.GetRequiredService<TimeProvider>())).AddSingleton<ITrainer,Trainer>()
+                .AddSingleton<IStore>(sp=>new Store(root,sp.GetRequiredService<TimeProvider>()))
+                .AddSingleton<IUpdater>(_=>new GitHubUpdater(root,version))
+                .AddSingleton<ITrainer,Trainer>()
                 .AddSingleton<PracticeModel>().AddSingleton<MainWindow>().BuildServiceProvider();
             var view=services.GetRequiredService<MainWindow>();
             if(e.Args.Contains("--smoke"))

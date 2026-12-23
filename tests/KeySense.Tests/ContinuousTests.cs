@@ -60,6 +60,21 @@ public class ContinuousTests
         Assert.Equal(0,t.Read().ActiveMs);
         await t.Dispatch("End");
         Assert.NotNull(t.Read().Result);
+
+        var optRoot=Path.Combine(Path.GetTempPath(),"ks-"+Guid.NewGuid());
+        Directory.CreateDirectory(Path.Combine(optRoot,"Config"));
+        File.WriteAllText(Path.Combine(optRoot,"Config","algorithm.json"),"""{"allowBackspace":true}""");
+        var opt=new Trainer(new Store(optRoot),clock,new Random(42));
+        await opt.Dispatch("连续");
+        string firstKey=opt.Read().Word[0].ToString();
+        await opt.Dispatch(firstKey);
+        int earned=opt.Read().Live!.Score;
+        int streak=opt.Read().Live!.Streak;
+        await opt.Dispatch("\b");
+        await opt.Dispatch(firstKey);
+        Assert.Equal(earned,opt.Read().Live!.Score);
+        Assert.Equal(streak,opt.Read().Live!.Streak);
+        Assert.Equal(1,opt.Read().Live!.AccuracySamples);
     }
     [Fact] public async Task StopAtBoundary()
     {
@@ -133,21 +148,24 @@ public class ContinuousTests
         Assert.Equal(next.ActiveMs,next.Live.TodayMs);
         Assert.True(next.Live.Streak>25);
     }
-    [Fact] public async Task CorrectionsNeverDeductScore()
+    [Fact] public async Task WrongKeysNeverDeductScoreOrMisalign()
     {
         var t=Start();
         var word=t.Read().Word;
         foreach(char c in word) await t.Dispatch(c.ToString());
         int earned=t.Read().Live!.Score;
         Assert.True(earned>0);
-        foreach(var action in new[]{"x","x"," ","\b"," ","\b"," "})
+        Assert.True(t.Read().ExpectingSpace);
+        foreach(var action in new[]{"x","z","Enter","\b"})
         {
             await t.Dispatch(action);
             Assert.Equal(earned,t.Read().Live!.Score);
+            Assert.Equal(0,t.Read().Index);
         }
-        Assert.Equal(1,t.Read().Index);
-        Assert.False(t.Read().Live!.Correcting);
         Assert.Equal(0,t.Read().Live!.Streak);
+        await t.Dispatch(" ");
+        Assert.Equal(1,t.Read().Index);
+        Assert.Equal(earned,t.Read().Live!.Score);
     }
     [Fact] public async Task OnlyNewSamplesAgeOutErrors()
     {

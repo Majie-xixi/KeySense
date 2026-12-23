@@ -24,7 +24,7 @@ public sealed class ProgressTests
         var clock=new Clock();
         var initial=Coach.Make("英文",0,[],new Random(123),clock.GetLocalNow());
         var session=new Session(initial,clock);
-        foreach(char k in initial.Text+" ") session.Send(new(k.ToString()));
+        foreach(char k in initial.Text) session.Send(new(k.ToString()));
         var db=new Store(root);
         db.Save(session.Read().Result!);
         var next=Coach.Make("英文",stage,db.History(),new Random(123),clock.GetLocalNow());
@@ -157,6 +157,41 @@ public sealed class ProgressTests
         Assert.Equal(2,lessons.Length);
         Assert.True(lessons[1].Review);
         Assert.Throws<InvalidDataException>(()=>db.Import("f"));
+    }
+
+    [Fact] public void LegacyJsonDeserializesAsWordEditAndExcludedFromExport()
+    {
+        var db=new Store(root,new FixedClock());
+        var day=DateTimeOffset.UnixEpoch.AddDays(20);
+        var legacy=new Round(Guid.NewGuid(),day,"指法",false,0,"f","old-mat",
+            20,20,20,0,0,0,10000,0,0,0,0,0,
+            new(){["f"]=Enumerable.Repeat(new Stroke(true,200,null),20).ToList()},
+            new(),new Settings(),Version:2);
+        // Write raw v2 JSON without inputModel to simulate pre-refactor SQLite rows.
+        using(var conn=new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(root,"Database","keysense.db")};Pooling=false"))
+        {
+            conn.Open();
+            using var cmd=conn.CreateCommand();
+            var raw=System.Text.Json.JsonSerializer.Serialize(new {
+                legacy.Id,legacy.Date,legacy.Mode,legacy.Review,legacy.Stage,legacy.Focus,
+                legacy.MaterialId,legacy.Total,legacy.Correct,legacy.SpeedChars,
+                legacy.Missing,legacy.Extra,legacy.Skips,legacy.ActiveMs,legacy.RepairMs,
+                legacy.Repairs,legacy.Backspaces,legacy.PauseMs,legacy.AbandonedMs,
+                legacy.Keys,legacy.Pairs,legacy.Rules,legacy.Interrupted,legacy.Version
+            },new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+            cmd.CommandText="INSERT INTO rounds VALUES($id,$data)";
+            cmd.Parameters.AddWithValue("$id",legacy.Id.ToString());
+            cmd.Parameters.AddWithValue("$data",raw);
+            cmd.ExecuteNonQuery();
+        }
+        var loaded=db.History().Single();
+        Assert.Equal(InteractionModels.WordEdit,loaded.InputModel);
+        Assert.Equal("",Coach.Priority([loaded],day.AddDays(1)).key);
+        Assert.False(Coach.Unlock([loaded,loaded with {Id=Guid.NewGuid(),Review=true,MaterialId="old-2"}],0,new()));
+        db.Export();
+        var md=File.ReadAllText(Path.Combine(root,"Reports","weekly.md"));
+        Assert.Contains("已排除 1 轮旧交互模型",md);
+        Assert.DoesNotContain("## 指法",md);
     }
 }
 

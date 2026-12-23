@@ -16,9 +16,7 @@ internal sealed class Continuous
     const int AccuracyLimit=100;
     readonly Queue<bool> attempts=[];
     int hits;
-    bool correcting;
     readonly Queue<bool>[] mastery=Enumerable.Range(0,26).Select(_=>new Queue<bool>()).ToArray();
-    readonly HashSet<int> tried=[];
     readonly int[] heat=new int[26];
     readonly Dictionary<DateOnly,long> daily=[];
     readonly int previousBest;
@@ -45,7 +43,7 @@ internal sealed class Continuous
             daily[day]=daily.GetValueOrDefault(day)+r.ActiveMs;
         }
         if(level!=null) course=new(level,history,settings,random);
-        var prior=history.Where(x=>x.Mode==(course==null?"连续":"渐进")).ToList();
+        var prior=history.Where(x=>x.Mode==(course==null?"连续":"渐进") && x.InputModel==InteractionModels.CharBlock).ToList();
         previousBest=prior.Select(r=>r.BestStreak).DefaultIfEmpty().Max();
         groups=prior.Count;
         foreach(var r in prior.Take(32).Reverse())
@@ -55,7 +53,52 @@ internal sealed class Continuous
         current=Create(first);
         upcoming=course?.Generate(first.Text)??Generate(groups+1,first.Text);
     }
-    Session Create(Lesson item)=>new(item,clock,settings){Observed=course==null?null:course.Observe};
+    Session Create(Lesson item)=>new(item,clock,settings){OnChar=ev=>HandleChar(item.Focus,ev)};
+
+    void HandleChar(string focus,CharEvent ev)
+    {
+        Started=true;
+        long stamp=completedMs+ev.ElapsedMs;
+        while(speedHits.Count>0 && speedHits.Peek()<=stamp-30000) speedHits.Dequeue();
+        if(!ev.FirstVisit)
+        {
+            if(!ev.Correct) { clean=false; streak=0; }
+            return;
+        }
+        if(ev.IsSpace)
+        {
+            if(!ev.Correct) { clean=false; streak=0; }
+            else if(ev.Completed) speedHits.Enqueue(stamp);
+            return;
+        }
+        if(!ev.Correct)
+        {
+            clean=false;
+            streak=0;
+            if(ev.FirstAttempt)
+            {
+                Observe(ev.Expected,false);
+                course?.Observe(ev.Expected,new Stroke(false,null,ev.Mistake));
+                attempts.Enqueue(false);
+                if(attempts.Count>AccuracyLimit && attempts.Dequeue()) hits--;
+            }
+            return;
+        }
+        if(ev.Completed) speedHits.Enqueue(stamp);
+        if(ev.FirstAttempt)
+        {
+            Observe(ev.Expected,true);
+            course?.Observe(ev.Expected,new Stroke(true,ev.Gap,null));
+            attempts.Enqueue(true);
+            if(attempts.Count>AccuracyLimit && attempts.Dequeue()) hits--;
+            hits++;
+            streak++;
+            best=Math.Max(best,streak);
+            segmentBest=Math.Max(segmentBest,streak);
+            points+=1+(ev.Expected.ToString()==focus?2:0);
+            points+=streak switch {25=>10,50=>25,100=>60,_=>0};
+        }
+    }
 
     void Observe(char key,bool ok)
     {
@@ -110,26 +153,10 @@ internal sealed class Continuous
         var todayMs=daily.GetValueOrDefault(today)+s.ActiveMs;
         for(var d=todayMs>0?today:today.AddDays(-1);daily.GetValueOrDefault(d)>0 || (d==today && todayMs>0);d=d.AddDays(-1)) days++;
         var live=new LiveStats(points,streak,best,todayMs,settings.DailyMinutes,(int[])(course?.Heat??heat).Clone(),
-            string.Join(' ',past),upcoming.Text,words,previousBest,days,attempts.Count,hits,correcting,
-            correcting && s.Word==s.Typed,course?.View());
+            string.Join(' ',past),upcoming.Text,words,previousBest,days,attempts.Count,hits,course?.View());
         return s with {Live=live,ActiveMs=ms,
             Wpm=ms<1000?0:speedCount*12000d/Math.Min(30000,ms),
             Accuracy=attempts.Count==0?0:hits/(double)attempts.Count};
-    }
-
-    void Hit(char key,bool ok,long time,string focus)
-    {
-        Observe(key,ok);
-        attempts.Enqueue(ok);
-        if(attempts.Count>AccuracyLimit && attempts.Dequeue()) hits--;
-        if(!ok) { clean=false; streak=0; return; }
-        hits++;
-        speedHits.Enqueue(time);
-        streak++;
-        best=Math.Max(best,streak);
-        segmentBest=Math.Max(segmentBest,streak);
-        points+=1+(key.ToString()==focus?2:0);
-        points+=streak switch {25=>10,50=>25,100=>60,_=>0};
     }
 
     public Round? Send(string action)
@@ -139,23 +166,8 @@ internal sealed class Continuous
         bool stop=action=="End";
         if(stop && !Started) return null;
         if(before.Paused && action is not ("End" or "Resume")) return null;
-        if(action=="Enter") action=" ";
         current.Send(new(action));
         var after=current.Read();
-        var stamp=completedMs+after.ActiveMs;
-        while(speedHits.Count>0 && speedHits.Peek()<=stamp-30000) speedHits.Dequeue();
-        if(action.Length==1 && action[0]>' ' && before.Typed!=after.Typed)
-        {
-            Started=true;
-            int pos=before.Caret;
-            if(tried.Add(pos))
-            {
-                char key=pos<before.Word.Length?before.Word[pos]:action[0];
-                Hit(key,pos<before.Word.Length && key==action[0],stamp,before.Lesson.Focus);
-            }
-            else if(pos>=before.Word.Length || action[0]!=before.Word[pos]) { streak=0; clean=false; }
-        }
-        if(action==" " && after.Hint!="") { clean=false; streak=0; correcting=true; }
         if(!stop && (after.Result!=null || before.Index!=after.Index))
         {
             Started=true;
@@ -164,12 +176,10 @@ internal sealed class Continuous
             {
                 words++;
                 if(clean) points+=5;
-                speedHits.Enqueue(stamp);
             }
             past.Add(before.Word);
             if(past.Count>4) past.RemoveAt(0);
-            clean=true; correcting=false;
-            tried.Clear();
+            clean=true;
         }
         if(after.Result is not {} row) return null;
 
