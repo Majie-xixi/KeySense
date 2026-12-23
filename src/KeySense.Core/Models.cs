@@ -19,7 +19,8 @@ public record Round(Guid Id, DateTimeOffset Date, string Mode, bool Review, int 
     public double Wpm => ActiveMs<=0 ? 0 : SpeedChars*12000.0/ActiveMs;
 }
 public record LiveStats(int Score,int Streak,int Best,long TodayMs,int DailyMinutes,int[] Heat,
-    string Previous,string Upcoming,int Words,int PreviousBest,int Days);
+    string Previous,string Upcoming,int Words,int PreviousBest,int Days,
+    int AccuracySamples,int AccuracyHits,bool Correcting,bool CorrectionComplete);
 public record Snapshot(Lesson Lesson,int Index,string Word,string Typed,int Caret,bool Selected,
     bool Paused,bool Idle,string Hint,int TargetIndex,double Accuracy,double Wpm,long ActiveMs,
     bool[] Good,Round? Result,LiveStats? Live=null);

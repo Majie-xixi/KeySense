@@ -31,6 +31,9 @@ public partial class MainWindow : Window
         model=vm; DataContext=vm;
         BuildKeyboard();
         InitializeStreamView();
+        PreviewMouseMove+=(_,_)=>RestoreHeader();
+        PreviewMouseDown+=(_,_)=>RestoreHeader();
+        DataObject.AddPastingHandler(this,(_,args)=>{args.CancelCommand();RejectBatch();});
         vm.PropertyChanged+=(_,_)=>Render();
         PreviewKeyDown+=OnKey;
         PreviewTextInput+=OnText;
@@ -67,9 +70,22 @@ public partial class MainWindow : Window
     }
     async void OnText(object sender,TextCompositionEventArgs e)
     {
-        if(Overlay.IsVisible || e.Text.Length!=1 || e.Text[0] is <'!' or >'~') return;
+        if(Overlay.IsVisible || e.Text.Length==0) return;
         e.Handled=true;
+        if(e.Text.Length!=1 || e.Text[0] is <' ' or >'~')
+        {
+            RejectBatch();
+            return;
+        }
+        // A handled KeyDown normally suppresses TextInput. Unicode simulators
+        // may send only a TextInput space, which must also reach the engine.
         await Send(e.Text);
+        DimHeader();
+    }
+    void RejectBatch()
+    {
+        RestoreHeader();
+        if(!Trainer.Unsaved) Notice.Text="已忽略粘贴或非单键输入。请切换英文布局，逐键练习。";
     }
     async void OnKey(object sender,KeyEventArgs e)
     {
@@ -84,6 +100,14 @@ public partial class MainWindow : Window
             if(e.Key==Key.Escape){Overlay.Visibility=Visibility.Collapsed;e.Handled=true;}
             return;
         }
+        var modifiers=System.Windows.Input.Keyboard.Modifiers;
+        if((e.Key==Key.V && modifiers.HasFlag(ModifierKeys.Control)) ||
+            (e.Key==Key.Insert && modifiers.HasFlag(ModifierKeys.Shift)))
+        {
+            e.Handled=true;
+            RejectBatch();
+            return;
+        }
         string? key=e.Key switch
         {
             Key.Escape=>"Toggle", Key.Tab=>"Skip", Key.Back=>"\b", Key.Delete=>"Delete",
@@ -92,6 +116,7 @@ public partial class MainWindow : Window
         if(key==null) return;
         e.Handled=true;
         if(!e.IsRepeat || e.Key==Key.Back) await Send(key);
+        if(e.Key==Key.Space) DimHeader();
     }
     async void ClickAction(object sender,RoutedEventArgs e)
     {
@@ -121,7 +146,9 @@ public partial class MainWindow : Window
     {
         if(s.Live is {} live) StreamMetrics(live);
         Speed.Text=s.Wpm.ToString("0");
-        Accuracy.Text=s.Accuracy.ToString("0.0%");
+        bool running=s.Live!=null && s.Result==null;
+        Accuracy.Text=running && s.Live!.AccuracySamples==0?"—":s.Accuracy.ToString("0.0%");
+        AccuracyLabel.Text=running?$"首击准确率   {s.Live!.AccuracyHits}/{s.Live.AccuracySamples}":"首次准确率";
         Duration.Text=$"{s.ActiveMs/60000:00}:{s.ActiveMs/1000%60:00}";
     }
     void Render()
@@ -253,7 +280,31 @@ public partial class MainWindow : Window
             if(model.State.Live==null || Lane.Visibility!=Visibility.Visible ||
                 Points.TranslatePoint(new Point(),this).X>=ActualWidth || Duration.TranslatePoint(new Point(),this).X>=ActualWidth)
                 throw new InvalidOperationException();
-            foreach(char c in model.State.Lesson.Text+" ") await Send(c.ToString());
+            void EmitText(string value)
+            {
+                var composition=new TextComposition(InputManager.Current,this,value);
+                RaiseEvent(new TextCompositionEventArgs(InputManager.Current.PrimaryKeyboardDevice,composition)
+                    { RoutedEvent=TextCompositionManager.PreviewTextInputEvent });
+            }
+            EmitText("note seat pocket");
+            if(model.State.Typed!="" || model.State.Live.Score!=0 || !Notice.Text.Contains("忽略"))
+                throw new InvalidOperationException();
+            var words=model.State.Lesson.Text.Split(' ');
+            foreach(char c in words[0]) EmitText(c.ToString());
+            if(!dimmed) throw new InvalidOperationException();
+            EmitText("x");
+            EmitText(" ");
+            int earned=model.State.Live!.Score;
+            if(dimmed || !Guide.Text.Contains("退格")) throw new InvalidOperationException();
+            await Send("\b");
+            if(!Guide.Text.Contains("已改对") || model.State.Live!.Score!=earned)
+                throw new InvalidOperationException();
+            EmitText(" ");
+            if(model.State.Index!=1 || model.State.Typed!="") throw new InvalidOperationException();
+            await Send("Pause");
+            if(dimmed) throw new InvalidOperationException();
+            await Send("Resume");
+            foreach(char c in string.Join(" ",words.Skip(1))+" ") await Send(c.ToString());
             if(model.State.Result!=null || Trainer.History.Count!=1) throw new InvalidOperationException();
             await Send("End");
             if(model.State.Result==null) throw new InvalidOperationException();

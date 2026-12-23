@@ -116,11 +116,48 @@ public class ContinuousTests
         }
         var next=t.Read();
         Assert.Equal("a",next.Lesson.Focus);
-        Assert.Equal(1,next.Accuracy);
+        // The initial mistake outlives the 30-second speed window.
+        int samples=next.Live!.AccuracySamples;
+        Assert.True(samples>30);
+        Assert.Equal(samples-1,next.Live.AccuracyHits);
+        Assert.Equal(1-1d/samples,next.Accuracy,6);
         Assert.Equal(12,next.Wpm);
         Assert.True(next.Live!.Heat['i'-'a']>0);
         Assert.Equal(next.ActiveMs,next.Live.TodayMs);
         Assert.True(next.Live.Streak>25);
+    }
+    [Fact] public async Task CorrectionsNeverDeductScore()
+    {
+        var t=Start();
+        var word=t.Read().Word;
+        foreach(char c in word) await t.Dispatch(c.ToString());
+        int earned=t.Read().Live!.Score;
+        Assert.True(earned>0);
+        foreach(var action in new[]{"x","x"," ","\b"," ","\b"," "})
+        {
+            await t.Dispatch(action);
+            Assert.Equal(earned,t.Read().Live!.Score);
+        }
+        Assert.Equal(1,t.Read().Index);
+        Assert.False(t.Read().Live!.Correcting);
+        Assert.Equal(0,t.Read().Live!.Streak);
+    }
+    [Fact] public async Task OnlyNewSamplesAgeOutErrors()
+    {
+        var t=Start();
+        await t.Dispatch("#");
+        await t.Dispatch("Skip");
+        int n=0;
+        while(n<100)
+        {
+            var s=t.Read();
+            if(s.Caret==s.Word.Length){await t.Dispatch(" ");continue;}
+            clock.Ms+=2000;
+            await t.Dispatch(s.Word[s.Caret].ToString());
+            n++;
+            Assert.Equal(Math.Min(n+1,100),t.Read().Live!.AccuracySamples);
+            Assert.Equal(n==100?1:n/(double)(n+1),t.Read().Accuracy,6);
+        }
     }
     sealed class TestStore : IStore
     {

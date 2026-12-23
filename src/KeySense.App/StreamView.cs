@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using KeySense.Core;
 
 namespace KeySense.App;
@@ -13,9 +15,33 @@ public partial class MainWindow
     static readonly Brush Blue=Paint("#90C9FF"),Gold=Paint("#FFCA83"),Pale=Paint("#667384");
     bool boardOpen;
     WindowState priorWindow;
+    // Purely visual inactivity debounce, independent of the training clock.
+    readonly DispatcherTimer reveal=new(){Interval=TimeSpan.FromMilliseconds(1600)};
+    bool dimmed;
+    void DimHeader()
+    {
+        if(model.State is not {Live:not null,Result:null,Paused:false,Idle:false} ||
+            model.State.Live.Correcting || Overlay.IsVisible || Trainer.Unsaved) return;
+        reveal.Stop();
+        reveal.Start();
+        if(dimmed) return;
+        dimmed=true;
+        Fade(Navigation,.22); Fade(HistoryButton,.22); Fade(Daily,.25);
+        Fade(MetricsPanel,.52); Fade(HeatPanel,.55);
+    }
+    void RestoreHeader()
+    {
+        if(!dimmed) return;
+        reveal.Stop();
+        dimmed=false;
+        foreach(var item in new UIElement[]{Navigation,HistoryButton,Daily,MetricsPanel,HeatPanel}) Fade(item,1);
+    }
+    static void Fade(UIElement item,double target)=>item.BeginAnimation(OpacityProperty,
+        new DoubleAnimation(item.Opacity,target,TimeSpan.FromMilliseconds(190)));
     string BoardPreference=>Path.Combine(Trainer.DirectoryPath,"Config","show-keyboard.txt");
     void InitializeStreamView()
     {
+        reveal.Tick+=(_,_)=>RestoreHeader();
         VersionLabel.Text=$"F11 全屏    ·    v{typeof(App).Assembly.GetName().Version?.ToString(3)}";
         try { boardOpen=File.Exists(BoardPreference) && File.ReadAllText(BoardPreference)=="1"; }
         catch(Exception e) when(e is IOException or UnauthorizedAccessException) { boardOpen=false; }
@@ -84,7 +110,7 @@ public partial class MainWindow
         Board.Visibility=Show(!stream || boardOpen);
         Next.Content=stream?"再练一次  Enter":"下一轮  Enter";
         EndRun.Visibility=Show(stream && s.Result==null);
-        AccuracyLabel.Text=active?"击键准确率 · 30 秒":"首次准确率";
+        if(!active || s.Idle || live!.Correcting || Trainer.Unsaved) RestoreHeader();
         Guide.HorizontalAlignment=stream?HorizontalAlignment.Center:HorizontalAlignment.Left;
         Guide.Margin=stream?new Thickness(0,0,0,16):new Thickness(0,0,90,16);
         if(live==null) return false;
@@ -137,7 +163,12 @@ public partial class MainWindow
         Put(prior,Pale);
         int pos=Math.Min(s.TargetIndex,s.Word.Length);
         for(int i=0;i<s.Caret;i++) Put(s.Typed[i].ToString(),s.Good[i]?Lime:Red);
-        for(int i=pos;i<s.Word.Length;i++)
+        if(live.Correcting)
+        {
+            for(int i=s.Caret;i<s.Typed.Length;i++)
+                Put(s.Typed[i].ToString(),s.Good[i]?Lime:Red,i==s.Caret && s.Selected);
+        }
+        else for(int i=pos;i<s.Word.Length;i++)
         {
             int typed=s.Caret+i-pos;
             bool bad=typed<s.Typed.Length && !s.Good[typed];
@@ -150,6 +181,14 @@ public partial class MainWindow
         Canvas.SetLeft(StreamText,291-(prior.Length+s.Caret)*glyph.Width);
         string next=pos>=s.Word.Length?"Space":s.Word[pos].ToString().ToUpperInvariant();
         Highlight(next);
+        if(live.Correcting && !s.Idle)
+        {
+            bool fixedWord=live.CorrectionComplete;
+            Guide.Foreground=fixedWord?Lime:Gold;
+            string step=fixedWord?"已改对，空格继续":s.Hint!=""?s.Hint:"仍有错误，按空格定位";
+            Guide.Text=$"目标词  {s.Word}    ·    {step}    ·    纠错不扣分";
+            return;
+        }
         Guide.Foreground=s.Hint!=""?Red:Muted;
         Guide.Text=s.Idle?"已自动暂停，输入即可恢复":s.Hint!=""?$"{s.Hint}    ·    目标 {s.Word}":
             s.Good.Any(ok=>!ok)?$"目标词   {s.Word}    ·    可继续输入，空格检查":

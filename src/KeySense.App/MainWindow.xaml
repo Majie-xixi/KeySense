@@ -32,7 +32,7 @@
      <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
      <RowDefinition Height="70"/><RowDefinition Height="38"/>
     </Grid.RowDefinitions>
-    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+    <StackPanel Name="Navigation" Orientation="Horizontal" VerticalAlignment="Center">
      <Border Background="{StaticResource Accent}" CornerRadius="10" Width="37" Height="37">
       <Path Stroke="#18211C" StrokeThickness="3.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 11,9 L 11,28 M 26,9 L 16,19 L 26,28"/>
      </Border>
@@ -41,7 +41,7 @@
      <Button Name="Finger" Tag="指法" Content="标准指法"/><Button Name="English" Tag="英文" Content="英文逐轮"/>
      <Button Name="Course" Tag="专项" Content="导入专项"/>
     </StackPanel>
-    <Button HorizontalAlignment="Right" VerticalAlignment="Center" Content="训练记录   ↗" Tag="History"/>
+    <Button Name="HistoryButton" HorizontalAlignment="Right" VerticalAlignment="Center" Content="训练记录   ↗" Tag="History"/>
     <Grid Grid.Row="1" Name="Daily">
      <Grid.ColumnDefinitions><ColumnDefinition Width="84"/><ColumnDefinition/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
      <TextBlock Text="今日目标" VerticalAlignment="Center" Style="{StaticResource Dim}"/>
@@ -57,14 +57,14 @@
      </StackPanel>
      <Button Name="Unlock" Tag="Unlock" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Accent}"/>
     </Grid>
-    <StackPanel Grid.Row="2" Width="Auto" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <StackPanel Name="MetricsPanel" Grid.Row="2" Width="Auto" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
      <StackPanel.Resources>
       <Style TargetType="StackPanel"><Setter Property="Width" Value="190"/></Style>
       <Style TargetType="TextBlock"><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="FontFamily" Value="Consolas"/><Setter Property="FontSize" Value="36"/><Setter Property="FontWeight" Value="Bold"/></Style>
      </StackPanel.Resources>
      <StackPanel><TextBlock Name="Speed"/><TextBlock Text="速度   WPM" Style="{StaticResource Dim}" HorizontalAlignment="Center"/></StackPanel>
      <StackPanel><TextBlock Name="Accuracy" Foreground="{StaticResource Accent}"/><TextBlock Text="准确率" Name="AccuracyLabel" Style="{StaticResource Dim}" HorizontalAlignment="Center"/></StackPanel>
-     <StackPanel Name="PointsPanel"><TextBlock Name="Points" Foreground="#90C9FF"/><TextBlock Text="得分" Style="{StaticResource Dim}" HorizontalAlignment="Center"/></StackPanel>
+     <StackPanel Name="PointsPanel" ToolTip="首次正确 +1，重点键额外 +2，无错词 +5。纠错不扣分，出错中断连对。"><TextBlock Name="Points" Foreground="#90C9FF"/><TextBlock Text="累计得分" Style="{StaticResource Dim}" HorizontalAlignment="Center"/></StackPanel>
      <StackPanel Name="ComboPanel"><TextBlock Name="Combo" Foreground="#FFCA83"/><TextBlock Text="连对" Style="{StaticResource Dim}" HorizontalAlignment="Center"/></StackPanel>
      <StackPanel><TextBlock Name="Duration"/><TextBlock Text="有效时间" Style="{StaticResource Dim}" HorizontalAlignment="Center"/></StackPanel>
     </StackPanel>
