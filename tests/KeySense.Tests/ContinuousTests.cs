@@ -7,9 +7,10 @@ public class ContinuousTests
 {
     readonly string root=Path.Combine(Path.GetTempPath(),"ks-"+Guid.NewGuid());
     readonly Clock clock=new();
-    Trainer Start()
+    Trainer Start(bool endless = true)
     {
         var t=new Trainer(new Store(root),clock,new Random(42));
+        if(endless) t.Dispatch("Endless").GetAwaiter().GetResult();
         t.Dispatch("连续").GetAwaiter().GetResult();
         return t;
     }
@@ -92,6 +93,7 @@ public class ContinuousTests
     {
         var store=new TestStore();
         var t=new Trainer(store,clock,new Random(13));
+        await t.Dispatch("Endless");
         await t.Dispatch("连续");
         var first=t.Read().Lesson;
         foreach(char c in first.Text) await t.Dispatch(c.ToString());
@@ -115,6 +117,7 @@ public class ContinuousTests
         var store=new TestStore{Fail=true};
         store.Gate.Set();
         var t=new Trainer(store,clock);
+        await t.Dispatch("Endless");
         await t.Dispatch("连续");
         foreach(char c in t.Read().Lesson.Text+" ") await t.Dispatch(c.ToString());
         Assert.True(t.Unsaved);
@@ -184,6 +187,41 @@ public class ContinuousTests
             Assert.Equal(n==100?1:n/(double)(n+1),t.Read().Accuracy,6);
         }
     }
+
+    [Fact] public async Task SegmentedLessonProgressAndAutoSettlement()
+    {
+        var t=Start(endless:false);
+        Assert.False(t.Read().Live!.Endless);
+        Assert.Equal(25,t.Read().Live!.LessonWords);
+        Assert.Equal(25,t.Read().Lesson.Text.Split(' ').Length);
+        string text1=t.Read().Lesson.Text;
+        foreach(char c in text1)
+        {
+            clock.Ms+=200;
+            await t.Dispatch(c.ToString());
+        }
+        var done1=t.Read();
+        Assert.NotNull(done1.Result);
+        Assert.NotNull(done1.Live!.Summary);
+        Assert.Equal(1,done1.Live.TodayLessons);
+        Assert.Null(done1.Live.Summary!.WpmDelta);
+        Assert.Null(done1.Live.Summary.AccuracyDelta);
+
+        await t.Dispatch("Enter");
+        Assert.Null(t.Read().Result);
+        Assert.Equal(1,t.Read().Live!.TodayLessons);
+        string text2=t.Read().Lesson.Text;
+        foreach(char c in text2)
+        {
+            clock.Ms+=150;
+            await t.Dispatch(c.ToString());
+        }
+        var done2=t.Read();
+        Assert.NotNull(done2.Result);
+        Assert.Equal(2,done2.Live!.TodayLessons);
+        Assert.True(done2.Live.Summary!.WpmDelta>0);
+        Assert.NotNull(done2.Live.Summary.AccuracyDelta);
+    }
     sealed class TestStore : IStore
     {
         public readonly ManualResetEventSlim Gate=new();
@@ -197,6 +235,7 @@ public class ContinuousTests
         }
         public int Stage {get;set;}
         public CourseState? Course {get;set;}
+        public bool Endless {get;set;}
         public Settings Settings=>new();
         public string Root=>"";
         public string? Warning=>null;

@@ -151,6 +151,12 @@ public partial class MainWindow : Window
             RejectBatch();
             return;
         }
+        if (model.State.Result != null && model.State.Live != null && e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            Close();
+            return;
+        }
         string? key = e.Key switch
         {
             Key.Escape => "Toggle",
@@ -362,11 +368,16 @@ public partial class MainWindow : Window
         Reason.Text = lesson.Reason;
         Retry.Visibility = Show(Trainer.Unsaved);
         Next.Visibility = Show(s.Result != null && !Trainer.Unsaved);
-        Pause.Visibility = Skip.Visibility = Show(s.Result == null);
-        Pause.Content = s.Paused ? "继续  Esc" : "暂停  Esc";
-        Unlock.Visibility = Show(lesson.Drill);
-        Unlock.Content = Trainer.NextKeys.Length == 0 ? "已全部解锁" : $"解锁下一组  {Trainer.NextKeys}";
+        Pause.Visibility = Skip.Visibility = Show(s.Result == null && !s.Paused);
+        Restart.Visibility = Show(s.Live == null && s.Result != null);
+        PauseRestart.Visibility = Show(s.Live == null && s.Result == null);
+        string unlockText = Trainer.NextKeys.Length == 0 ? "已全部解锁" : $"解锁下一组  {Trainer.NextKeys}";
+        Unlock.Visibility = Show(lesson.Drill && s.Result != null);
+        Unlock.Content = unlockText;
         Unlock.IsEnabled = Trainer.NextKeys.Length > 0;
+        PauseUnlock.Visibility = Show(lesson.Drill && s.Result == null);
+        PauseUnlock.Content = unlockText;
+        PauseUnlock.IsEnabled = Trainer.NextKeys.Length > 0;
         Notice.Text = Trainer.Saving ? "正在保存…" : Trainer.Notice != "" ? Trainer.Notice :
             "F 和 J 是基准键  ·  敲对变绿前进，敲错标红提示";
         string[] words = lesson.Text.Split(' ');
@@ -376,6 +387,8 @@ public partial class MainWindow : Window
         Guide.ToolTip = null;
         Guide.Foreground = theme.Secondary;
         if (RenderStream(s)) return;
+        Classic.Effect = s.Paused && s.Result == null ? pauseBlur : null;
+        Classic.Opacity = s.Paused && s.Result == null ? 0.28 : 1.0;
         if (s.Result is { } r)
         {
             Prompt.Foreground = theme.Accent;
@@ -394,15 +407,6 @@ public partial class MainWindow : Window
         }
         Prompt.Foreground = theme.Text;
         Prompt.FontFamily = new FontFamily("Cascadia Mono, JetBrains Mono, Consolas");
-        if (s.Paused)
-        {
-            Prompt.Foreground = theme.Secondary;
-            Prompt.FontFamily = FontFamily;
-            Prompt.Text = "已暂停";
-            Guide.Text = "按 Esc 继续";
-            Highlight("");
-            return;
-        }
         int target = s.TargetIndex;
         bool wrong = s.WrongKey != null;
         Prompt.FontSize = lesson.Drill ? 34 : 26;
@@ -437,7 +441,7 @@ public partial class MainWindow : Window
         if (s.ExpectingSpace && !renderedActiveSpace)
             Prompt.Inlines.Add(new Run(" ") { Background = wrong ? theme.Error : theme.Accent });
         string key = s.ExpectingSpace ? "Space" : s.Word[target].ToString().ToUpperInvariant();
-        Highlight(key);
+        Highlight(s.Paused ? "" : key);
         Guide.Foreground = s.Hint != "" ? theme.Error : theme.Secondary;
         Guide.Text = s.Idle ? "已自动暂停，继续输入即可恢复" :
             s.Hint != "" ? $"{s.Hint}  ·  目标 {key}" :
@@ -569,6 +573,7 @@ public partial class MainWindow : Window
             if (model.State.Typed != "" || model.State.Live.Score != 0 || !Notice.Text.Contains("忽略"))
                 throw new InvalidOperationException();
             var words = model.State.Lesson.Text.Split(' ');
+            if (model.State.Live.Endless || words.Length != 25) throw new InvalidOperationException();
             foreach (char c in words[0][..^1]) EmitText(c.ToString());
             if (!dimmed) throw new InvalidOperationException();
             int caretBefore = model.State.Caret;
@@ -588,11 +593,15 @@ public partial class MainWindow : Window
             if (model.State.Index != 1 || model.State.Typed != "") throw new InvalidOperationException();
             await Send("Pause");
             if (dimmed) throw new InvalidOperationException();
+            if (preview != null) Capture(preview + ".paused.png");
             await Send("Resume");
-            foreach (char c in string.Join(" ", words.Skip(1)) + " ") await Send(c.ToString());
-            if (model.State.Result != null || Trainer.History.Count != 1) throw new InvalidOperationException();
-            await Send("End");
-            if (model.State.Result == null) throw new InvalidOperationException();
+            foreach (char c in string.Join(" ", words.Skip(1))) await Send(c.ToString());
+            if (model.State.Result == null || model.State.Live?.Summary == null || !SummaryCard.IsVisible || Trainer.History.Count != 1)
+                throw new InvalidOperationException();
+            if (preview != null) Capture(preview + ".summary.png");
+            await Send("Next");
+            if (model.State.Result != null || model.State.Live?.TodayLessons != 1)
+                throw new InvalidOperationException();
             await Send("指法");
             foreach (char c in model.State.Lesson.Text.Replace(" ", ""))
             {

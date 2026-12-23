@@ -78,6 +78,32 @@ public sealed class Store : IStore
         }
         set { using var db=Open(); SetStage(db,value); }
     }
+    string EndlessFile=>Path.Combine(Root,"Config","endless.txt");
+    public bool Endless
+    {
+        get
+        {
+            try
+            {
+                if(File.Exists(EndlessFile))
+                    return File.ReadAllText(EndlessFile).Trim()=="1";
+            }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException) { }
+            return Settings.Endless;
+        }
+        set
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(EndlessFile)!);
+                Write(EndlessFile,value?"1":"0");
+            }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException)
+            {
+                Warning="连续流偏好未保存，本次切换仍然生效";
+            }
+        }
+    }
     public CourseState? Course
     {
         get

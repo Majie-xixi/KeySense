@@ -19,6 +19,7 @@ public partial class MainWindow
     WindowState priorWindow;
     // Purely visual inactivity debounce, independent of the training clock.
     readonly DispatcherTimer reveal = new() { Interval = TimeSpan.FromMilliseconds(1600) };
+    readonly BlurEffect pauseBlur = new() { Radius = 7 };
     bool dimmed;
     int lastWrongPulse;
 
@@ -82,6 +83,8 @@ public partial class MainWindow
         Fade(Daily, .22);
         Fade(MetricsPanel, .45);
         Fade(HeatPanel, .48);
+        Fade(BottomBar, .24);
+        Fade(LessonProgressPanel, .55);
     }
 
     void RestoreHeader()
@@ -89,7 +92,7 @@ public partial class MainWindow
         if (!dimmed) return;
         reveal.Stop();
         dimmed = false;
-        foreach (var item in new UIElement[] { Navigation, HistoryButton, Trial, ThemeToggle, Daily, MetricsPanel, HeatPanel })
+        foreach (var item in new UIElement[] { Navigation, HistoryButton, Trial, ThemeToggle, Daily, MetricsPanel, HeatPanel, BottomBar, LessonProgressPanel })
             Fade(item, 1);
     }
 
@@ -190,10 +193,20 @@ public partial class MainWindow
         Points.Text = live.Score.ToString("N0");
         Combo.Text = live.Streak.ToString();
         double trackWidth = Track.ActualWidth > 0 ? Track.ActualWidth : 720;
-        Fill.Width = trackWidth * Math.Clamp(live.TodayMs / (live.DailyMinutes * 60000d), 0, 1);
-        DailyText.Text = Trainer.IsTest
-            ? "测试模式 · 不计入今日目标"
-            : $"{live.TodayMs / 60000:00}:{live.TodayMs / 1000 % 60:00} / {live.DailyMinutes}m · {live.Days} 天";
+        if (live.Endless)
+        {
+            Fill.Width = trackWidth * Math.Clamp(live.TodayMs / (live.DailyMinutes * 60000d), 0, 1);
+            DailyText.Text = Trainer.IsTest
+                ? "测试模式 · 不计入今日目标"
+                : $"{live.TodayMs / 60000:00}:{live.TodayMs / 1000 % 60:00} / {live.DailyMinutes}m · {live.Days} 天";
+        }
+        else
+        {
+            Fill.Width = trackWidth * Math.Clamp(live.TodayLessons / (double)live.DailyMinutes, 0, 1);
+            DailyText.Text = Trainer.IsTest
+                ? "测试模式 · 不计入今日目标"
+                : $"{live.TodayLessons}/{live.DailyMinutes} 课 · {live.TodayMs / 60000:00}:{live.TodayMs / 1000 % 60:00} · {live.Days} 天";
+        }
     }
 
     bool RenderStream(Snapshot s)
@@ -201,26 +214,48 @@ public partial class MainWindow
         var live = s.Live;
         bool stream = live != null;
         bool active = stream && !s.Paused && s.Result == null;
+        bool showLane = stream && s.Result == null;
+        bool showSummary = stream && s.Result != null && live?.Summary != null;
         var course = live?.Course;
         Advance.Visibility = RollBack.Visibility = CourseStatus.Visibility = Show(course != null);
+        EndlessToggle.Visibility = Show(stream && s.Result == null);
+        EndlessToggle.Content = live?.Endless == true ? "无限流：开" : "无限流：关";
         if (course != null) RenderCourse(course, s.Lesson.Focus);
         else lastAnnouncement = "";
         AdvanceToast.Visibility = Show(course != null && active);
-        Lane.Visibility = Show(active);
-        Classic.Visibility = Show(!active);
+        LessonProgressPanel.Visibility = Show(stream && !live!.Endless && s.Result == null);
+        if (stream && !live!.Endless && s.Result == null)
+        {
+            int done = s.Index;
+            int total = Math.Max(1, live.LessonWords);
+            int left = Math.Max(0, total - done);
+            double barW = LessonProgressTrack.ActualWidth > 0 ? LessonProgressTrack.ActualWidth : 280;
+            LessonProgressFill.Width = barW * Math.Clamp(done / (double)total, 0, 1);
+            LessonProgressText.Text = $"{done}/{total} 词  ·  剩余 {left}";
+        }
+        Lane.Visibility = Show(showLane);
+        Lane.Effect = s.Paused && showLane ? pauseBlur : null;
+        Lane.Opacity = s.Paused && showLane ? 0.28 : 1.0;
+        Classic.Visibility = Show(!showLane && !showSummary);
+        SummaryCard.Visibility = Show(showSummary);
+        Guide.Opacity = (s.Paused && s.Result == null) || showSummary ? 0 : 1;
+        PauseCard.Visibility = Show(s.Paused && s.Result == null);
         Daily.Visibility = HeatPanel.Visibility = ComboPanel.Visibility = PointsPanel.Visibility = Show(stream);
-        ClassicTitle.Visibility = Restart.Visibility = Show(!stream);
-        KeysToggle.Visibility = Show(stream);
+        ClassicTitle.Visibility = Show(!stream);
+        KeysToggle.Visibility = Show(stream && s.Result == null && !s.Paused);
         KeysToggle.Content = boardOpen ? "隐藏键盘" : "显示键盘";
         Board.Visibility = Show(!stream || boardOpen);
-        Next.Content = stream ? "再练一次  Enter" : "下一轮  Enter";
+        Next.Content = stream ? "下一课  Enter" : "下一轮  Enter";
+        if (showSummary) Next.Visibility = Visibility.Collapsed;
         EndRun.Visibility = Show(stream && s.Result == null);
         if (!active || s.Idle || s.WrongKey != null || Trainer.Unsaved) RestoreHeader();
         Guide.HorizontalAlignment = stream ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         Guide.Margin = new Thickness(0);
         if (live == null) return false;
         if (!Trainer.Saving && Trainer.Notice == "")
-            Notice.Text = "逐字推进，敲对前进  ·  Tab 跳词  ·  Esc 暂停  ·  速度按最近 30 秒有效时间计算";
+            Notice.Text = live.Endless
+                ? "无限连续流  ·  Tab 跳词  ·  Esc 暂停  ·  暂停内可切回分段课程"
+                : "逐字推进，敲对前进  ·  Tab 跳词  ·  Esc 暂停  ·  本课敲完自动结算";
 
         string focus = s.Lesson.Focus;
         for (int i = 0; i < 26; i++)
@@ -257,9 +292,49 @@ public partial class MainWindow
         Count.Text = "";
         if (s.Result != null)
         {
+            Classic.Effect = null;
+            Classic.Opacity = 1.0;
+            if (live.Summary is { } sum)
+            {
+                SummaryWpm.Text = sum.Wpm.ToString("0");
+                SummaryAcc.Text = sum.Accuracy.ToString("0.0%");
+                SummaryScore.Text = $"+{sum.Score}";
+                SummaryStreak.Text = $"最长连对 {sum.BestStreak}";
+                if (sum.WpmDelta is { } dw)
+                {
+                    SummaryWpmDelta.Text = $"{(dw >= 0 ? "+" : "")}{dw:F1} WPM";
+                    SummaryWpmDelta.Foreground = dw >= 0 ? theme.Correct : theme.Error;
+                }
+                else
+                {
+                    SummaryWpmDelta.Text = "首课基线";
+                    SummaryWpmDelta.Foreground = theme.Muted;
+                }
+                if (sum.AccuracyDelta is { } da)
+                {
+                    SummaryAccDelta.Text = $"{(da >= 0 ? "+" : "")}{da:P1}";
+                    SummaryAccDelta.Foreground = da >= 0 ? theme.Correct : theme.Error;
+                }
+                else
+                {
+                    SummaryAccDelta.Text = "首课基线";
+                    SummaryAccDelta.Foreground = theme.Muted;
+                }
+                int hd = sum.FocusHeatAfter - sum.FocusHeatBefore;
+                SummaryFocusDelta.Text = $"重点键 {sum.FocusKey.ToUpperInvariant()}  {sum.FocusHeatBefore}% → {sum.FocusHeatAfter}% ({(hd >= 0 ? "+" : "")}{hd}%)";
+                SummaryDailyLessons.Text = Trainer.IsTest
+                    ? "测试模式 · 未计入"
+                    : $"今日 {sum.TodayLessons} / {sum.DailyGoalLessons} 课";
+                SummaryBadge.Visibility = Show(sum.Announcement != "");
+                SummaryBadgeText.Text = sum.Announcement == "解锁"
+                    ? $"解锁新键 {sum.NextFocus.ToUpperInvariant()}"
+                    : $"下课复习 {sum.NextFocus.ToUpperInvariant()}";
+                Highlight("");
+                return true;
+            }
             Prompt.Foreground = theme.Accent;
             Prompt.FontFamily = FontFamily;
-            Prompt.Text = "训练完成";
+            Prompt.Text = s.Result.Interrupted ? "本课已中止" : "训练完成";
             Entry.Inlines.Add(new Run($"完成 {live.Words} 词   ·   得分 {live.Score}   ·   最长连对 {live.Best}   ·   跳过 {s.Result.Skips} 词")
             {
                 FontFamily = FontFamily,
@@ -275,8 +350,8 @@ public partial class MainWindow
             Highlight("");
             return true;
         }
-        if (s.Paused) return false;
         DrawLane(s, live);
+        if (s.Paused) Highlight("");
         return true;
     }
 
@@ -325,13 +400,13 @@ public partial class MainWindow
         {
             Put(s.Word[s.Caret].ToString(), wrong ? theme.Error : theme.Text, wrong ? theme.ErrorBg : theme.CurrentBg);
             if (s.Caret + 1 < s.Word.Length) Put(s.Word[(s.Caret + 1)..], theme.Text);
-            Put(" ", theme.Secondary);
+            if (rest.Length > 0) Put(" ", theme.Secondary);
         }
         else
         {
             Put(" ", wrong ? theme.Error : theme.Accent, wrong ? theme.ErrorBg : theme.CurrentBg, TextDecorations.Underline);
         }
-        Put(rest[..Math.Min(36, rest.Length)], theme.Secondary);
+        if (rest.Length > 0) Put(rest[..Math.Min(36, rest.Length)], theme.Secondary);
 
         var glyph = new FormattedText("M", System.Globalization.CultureInfo.InvariantCulture,
             FlowDirection.LeftToRight, new Typeface(StreamText.FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),

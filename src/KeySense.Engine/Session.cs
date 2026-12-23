@@ -19,7 +19,7 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
     internal Action<CharEvent>? OnChar {get;init;}
     readonly string[] words=lesson.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries);
     string Goal=>words[index];
-    bool NeedsSpace=>!lesson.Drill && (index+1<words.Length || lesson.Mode is "连续" or "渐进");
+    bool NeedsSpace=>!lesson.Drill && (index+1<words.Length || lesson.TrailingSpace);
     bool ExpectingSpace=>NeedsSpace && caret==Goal.Length;
     string typed="", hint="";
     string? wrongKey;
@@ -195,7 +195,7 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
         if(partial)
         {
             speedChars+=maxReached;
-            Finish(false);
+            Finish(interrupted:!lesson.TrailingSpace);
             return;
         }
         if(skip)

@@ -19,6 +19,7 @@ public sealed class Trainer : ITrainer
     public string DirectoryPath=>store.Root;
     Trainer? sandbox;
     CourseState? level;
+    bool endless;
     public bool IsTest=>sandbox!=null;
     public bool NeedsStart=>sandbox?.NeedsStart??(stream?.Course!=null && level==null);
     public string NextKeys=>sandbox?.NextKeys??Coach.Next(stage);
@@ -37,10 +38,11 @@ public sealed class Trainer : ITrainer
         history=store.History();
         Notice=store.Warning??"";
         level=store.Course;
+        endless=store.Endless;
         stream=NewStream(true);
     }
     Continuous NewStream(bool progressive)=>new(history,store.Settings,clock,random,
-        progressive?level??ProgressiveCourse.Initial(6):null);
+        progressive?level??ProgressiveCourse.Initial(6):null,endless);
     Session New(string mode)=>new(Coach.Make(mode,stage,history,random,clock.GetLocalNow()),clock,store.Settings);
     public Snapshot Read()
     {
@@ -126,6 +128,16 @@ public sealed class Trainer : ITrainer
         }
         if(stream!=null)
         {
+            if(action=="Endless")
+            {
+                await FinishStream();
+                if(Unsaved) return;
+                endless=!endless;
+                store.Endless=endless;
+                stream=NewStream(stream.Course!=null);
+                Notice=endless?"已切换为无限连续流":$"已切换为分段课程（每课 {store.Settings.LessonWords} 词）";
+                return;
+            }
             if(stream.Course!=null && (action is "Advance" or "Back" || action.StartsWith("Start:")))
             {
                 int count=stream.Course.Level;

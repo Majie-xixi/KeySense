@@ -68,7 +68,7 @@ public class SessionTests
         Assert.False(r.Keys.ContainsKey(" "));
         Assert.Equal(" ",r.Keys["c"].Single().Mistake);
 
-        var stream=Start("cat",mode:"渐进");
+        var stream=new Session(new Lesson("渐进","cat",TrailingSpace:true),time);
         Type(stream,"cat");
         Assert.Null(stream.Read().Result);
         Assert.True(stream.Read().ExpectingSpace);

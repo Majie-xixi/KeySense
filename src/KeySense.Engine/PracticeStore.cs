@@ -12,6 +12,7 @@ internal sealed class PracticeStore(IStore source) : IStore
     }
     public int Stage {get;set;}=source.Stage;
     public CourseState? Course {get;set;}=source.Course;
+    public bool Endless {get;set;}=source.Endless;
     public Settings Settings=>source.Settings;
     public string Root=>source.Root;
     public string? Warning=>null;

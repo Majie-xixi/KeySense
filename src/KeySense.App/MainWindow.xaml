@@ -365,9 +365,6 @@
      <TextBlock Name="Reason" Margin="0,3,0,0" FontSize="12"
                 Foreground="{DynamicResource SecondaryBrush}"/>
     </StackPanel>
-    <Button Name="Unlock" Style="{StaticResource ActionGhost}" Tag="Unlock"
-            HorizontalAlignment="Right" VerticalAlignment="Center"
-            Foreground="{DynamicResource AccentBrush}"/>
    </Grid>
 
    <!-- Quiet Metric Strip -->
@@ -468,6 +465,20 @@
      </StackPanel>
     </Border>
 
+    <StackPanel Name="LessonProgressPanel" Visibility="Collapsed"
+                VerticalAlignment="Center" HorizontalAlignment="Center"
+                Margin="0,0,0,124" Width="280">
+     <Border Name="LessonProgressTrack" Background="{DynamicResource TrackBrush}"
+             Height="3" CornerRadius="1.5">
+      <Border Name="LessonProgressFill" HorizontalAlignment="Left" Width="0"
+              Background="{DynamicResource AccentBrush}" CornerRadius="1.5"/>
+     </Border>
+     <TextBlock Name="LessonProgressText" FontSize="11.5" Margin="0,7,0,0"
+                HorizontalAlignment="Center"
+                FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
+                Foreground="{DynamicResource MutedBrush}"/>
+    </StackPanel>
+
     <Grid Name="Lane" Height="96" VerticalAlignment="Center" Margin="0,0,0,20" ClipToBounds="True">
      <Canvas>
       <TextBlock Canvas.Left="0" Canvas.Top="18" Name="StreamText"
@@ -491,6 +502,97 @@
                 FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
                 HorizontalAlignment="Right" Foreground="{DynamicResource MutedBrush}"/>
     </Grid>
+
+    <Border Name="PauseCard" Panel.ZIndex="3" Visibility="Collapsed"
+            HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="340"
+            Background="{DynamicResource SurfaceBrush}"
+            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+            CornerRadius="16" Padding="32,24">
+     <Border.Effect>
+      <DropShadowEffect BlurRadius="32" ShadowDepth="8" Opacity="0.32" Color="#000000"/>
+     </Border.Effect>
+     <StackPanel>
+      <TextBlock Text="已暂停" FontSize="17" FontWeight="SemiBold"
+                 HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+      <TextBlock Text="按 Esc 继续练习" FontSize="12.5" Margin="0,5,0,18"
+                 HorizontalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}"/>
+      <Button Style="{StaticResource PrimaryButton}" Tag="Toggle"
+              Content="继续练习  Esc" Padding="24,9" HorizontalAlignment="Center"/>
+      <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,18,0,12"/>
+      <StackPanel Name="PauseActions" Orientation="Horizontal" HorizontalAlignment="Center">
+       <Button Style="{StaticResource ActionGhost}" Tag="Back" Name="RollBack" Content="回退一键"/>
+       <Button Style="{StaticResource ActionGhost}" Tag="Advance" Name="Advance"/>
+       <Button Style="{StaticResource ActionGhost}" Tag="Unlock" Name="PauseUnlock"/>
+       <Button Style="{StaticResource ActionGhost}" Tag="Endless" Name="EndlessToggle" Content="无限流：关"/>
+       <Button Style="{StaticResource ActionGhost}" Tag="Restart" Name="PauseRestart" Content="重练"/>
+       <Button Style="{StaticResource ActionGhost}" Tag="End" Name="EndRun" Content="结束训练"/>
+      </StackPanel>
+     </StackPanel>
+    </Border>
+
+    <Border Name="SummaryCard" Panel.ZIndex="3" Visibility="Collapsed"
+            HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="480"
+            Background="{DynamicResource SurfaceBrush}"
+            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+            CornerRadius="18" Padding="36,28">
+     <Border.Effect>
+      <DropShadowEffect BlurRadius="36" ShadowDepth="8" Opacity="0.34" Color="#000000"/>
+     </Border.Effect>
+     <StackPanel>
+      <Grid Margin="0,0,0,22">
+       <TextBlock Name="SummaryTitle" Text="本课完成" FontSize="20" FontWeight="SemiBold"
+                  Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
+       <Border Name="SummaryBadge" Visibility="Collapsed" HorizontalAlignment="Right"
+               Background="{DynamicResource AccentSoftBrush}" CornerRadius="99" Padding="12,4">
+        <TextBlock Name="SummaryBadgeText" FontSize="12" FontWeight="SemiBold"
+                   Foreground="{DynamicResource AccentBrush}"/>
+       </Border>
+      </Grid>
+      <UniformGrid Columns="3" Margin="0,0,0,20">
+       <StackPanel>
+        <TextBlock Name="SummaryWpm" FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
+                   FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center"
+                   Foreground="{DynamicResource TextBrush}"/>
+        <TextBlock Text="WPM" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,2"
+                   Foreground="{DynamicResource MutedBrush}"/>
+        <TextBlock Name="SummaryWpmDelta" FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
+                   FontSize="12" HorizontalAlignment="Center"/>
+       </StackPanel>
+       <StackPanel>
+        <TextBlock Name="SummaryAcc" FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
+                   FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center"
+                   Foreground="{DynamicResource CorrectBrush}"/>
+        <TextBlock Text="首击准确率" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,2"
+                   Foreground="{DynamicResource MutedBrush}"/>
+        <TextBlock Name="SummaryAccDelta" FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
+                   FontSize="12" HorizontalAlignment="Center"/>
+       </StackPanel>
+       <StackPanel>
+        <TextBlock Name="SummaryScore" FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
+                   FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center"
+                   Foreground="{DynamicResource AccentBrush}"/>
+        <TextBlock Text="本课得分" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,2"
+                   Foreground="{DynamicResource MutedBrush}"/>
+        <TextBlock Name="SummaryStreak" FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
+                   FontSize="12" HorizontalAlignment="Center"
+                   Foreground="{DynamicResource SecondaryBrush}"/>
+       </StackPanel>
+      </UniformGrid>
+      <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,0,0,14"/>
+      <Grid Margin="0,0,0,22">
+       <TextBlock Name="SummaryFocusDelta" FontSize="12.5"
+                  FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
+                  Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center"/>
+       <TextBlock Name="SummaryDailyLessons" FontSize="12.5" HorizontalAlignment="Right"
+                  FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
+                  Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+      </Grid>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+       <Button Style="{StaticResource PrimaryButton}" Tag="Next" Content="下一课  Enter" Padding="24,9"/>
+       <Button Style="{StaticResource ActionGhost}" Tag="WinClose" Content="休息 / 退出  Esc" Margin="8,0,0,0"/>
+      </StackPanel>
+     </StackPanel>
+    </Border>
    </Grid>
 
    <!-- Sculpted Virtual Keyboard -->
@@ -499,16 +601,13 @@
     <StackPanel Name="Keyboard"/>
    </Viewbox>
 
-   <!-- Borderless Ghost Action Bar -->
-   <StackPanel Grid.Row="5" VerticalAlignment="Center" HorizontalAlignment="Center" Orientation="Horizontal">
+   <!-- Minimal Distraction-Free Action Bar -->
+   <StackPanel Name="BottomBar" Grid.Row="5" VerticalAlignment="Center" HorizontalAlignment="Center" Orientation="Horizontal">
     <Button Style="{StaticResource ActionGhost}" Tag="Toggle" Name="Pause" Content="暂停  Esc"/>
     <Button Style="{StaticResource ActionGhost}" Tag="Skip" Name="Skip" Content="跳过  Tab"/>
-    <Button Style="{StaticResource ActionGhost}" Tag="Restart" Name="Restart" Content="重练"/>
     <Button Style="{StaticResource ActionGhost}" Tag="Keyboard" Name="KeysToggle"/>
-    <Button Style="{StaticResource ActionGhost}" Tag="Back" Name="RollBack" Content="回退一键"/>
-    <Button Style="{StaticResource ActionGhost}" Tag="Advance" Name="Advance"
-            Foreground="{DynamicResource AccentBrush}"/>
-    <Button Style="{StaticResource ActionGhost}" Tag="End" Name="EndRun" Content="结束训练"/>
+    <Button Style="{StaticResource ActionGhost}" Tag="Restart" Name="Restart" Content="重练"/>
+    <Button Style="{StaticResource ActionGhost}" Tag="Unlock" Name="Unlock"/>
     <Button Style="{StaticResource ActionGhost}" Tag="Retry" Name="Retry" Content="重试保存"/>
     <Button Style="{StaticResource PrimaryButton}" Tag="Next" Name="Next" Content="下一轮  Enter"/>
    </StackPanel>

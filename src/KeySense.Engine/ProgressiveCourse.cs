@@ -85,7 +85,7 @@ internal sealed class ProgressiveCourse
         view=null;
     }
 
-    public Lesson Generate(string previous)
+    public Lesson Generate(string previous,int count=25,bool trailingSpace=false)
     {
         int max=State.Level<11?5:State.Level<19?6:8;
         int min=max-2;
@@ -95,30 +95,35 @@ internal sealed class ProgressiveCourse
         if(focus=='q')
         {
             // Two qu syllables per six letters keep the rare key near one third.
-            var realQ=new[]{"quick","quiet","queen","quest","quilt","query","quake","queue"};
+            var realQ=new[]{"quick","quiet","queen","quest","quilt","query","quake","queue","quote","equal","square","quota","quack","quell","quail","quart"};
             rng.Shuffle(realQ);
-            var blends=(from a in "aeio" from b in "aeio" where a!=b select $"qu{a}qu{b}").ToArray();
+            int realCount=Math.Max(2,count/7);
+            var blends=(from a in "aeio" from b in "aeio" select $"qu{a}qu{b}")
+                .Concat(from a in "aeio" from c in "nrst" select $"{c}qu{a}qu")
+                .ToArray();
             rng.Shuffle(blends);
-            return Build(realQ.Where(w=>!exclude.Contains(w)).Take(2)
-                .Concat(blends.OrderBy(w=>exclude.Contains(w)).Take(8)).ToArray());
+            var chosen=realQ.Where(w=>!exclude.Contains(w)).Take(realCount).ToList();
+            chosen.AddRange(blends.OrderBy(w=>exclude.Contains(w)).Take(Math.Max(0,count-chosen.Count)));
+            return Build(chosen.ToArray(),trailingSpace);
         }
+        int targetReal=Math.Max(2,count/5);
         var real=Coach.Vocabulary.Concat(["air","are","ear","era","ill","inn","lean","line","near","rail","rain","real","rear","rare","eel","ale","lane","liar","nine","reel","alien","learn"])
             .Where(w=>w.Length>=min && w.Length<=max && w.All(available.Contains) &&
                 w.Count(c=>c==focus)<=1 && !exclude.Contains(w)).Distinct().ToArray();
         rng.Shuffle(real);
-        var words=real.Take(2).ToList();
+        var words=real.Take(targetReal).ToList();
         int letters=words.Sum(w=>w.Length), hits=words.Sum(w=>w.Count(c=>c==focus));
         var vowels=available.Where(c=>"aeiou".Contains(c) && c!=focus).ToArray();
         var consonants=available.Where(c=>!"aeiouq".Contains(c) && c!=focus).ToArray();
         bool vowel="aeiou".Contains(focus);
-        while(words.Count<10)
+        while(words.Count<count)
         {
             int length=rng.Next(min,max+1);
-            int count=Math.Clamp((int)Math.Round((letters+length)*.35)-hits,1,(length+1)/2);
+            int targetHits=Math.Clamp((int)Math.Round((letters+length)*.35)-hits,1,(length+1)/2);
             string word="";
             for(int attempt=0;attempt<25;attempt++)
             {
-                bool first=count>length/2 || rng.Next(2)==0;
+                bool first=targetHits>length/2 || rng.Next(2)==0;
                 var slots=Enumerable.Range(0,length).Where(i=>i%2==(first?0:1)).ToArray();
                 rng.Shuffle(slots);
                 char[] chars=new char[length];
@@ -127,7 +132,7 @@ internal sealed class ProgressiveCourse
                     var choices=((i%2==0)==first)==vowel?vowels:consonants;
                     chars[i]=choices[rng.Next(choices.Length)];
                 }
-                foreach(int i in slots.Take(count))
+                foreach(int i in slots.Take(targetHits))
                 {
                     chars[i]=focus;
                 }
@@ -135,16 +140,17 @@ internal sealed class ProgressiveCourse
                 if(!exclude.Contains(word) && !words.Contains(word)) break;
             }
             words.Add(word);
-            letters+=length;hits+=count;
+            letters+=length;hits+=targetHits;
         }
-        return Build(words.ToArray());
+        return Build(words.ToArray(),trailingSpace);
     }
 
-    Lesson Build(string[] items)
+    Lesson Build(string[] items,bool trailingSpace=false)
     {
         rng.Shuffle(items);
         var text=string.Join(' ',items);
         return new("渐进",text,Focus:State.Focus,Stage:State.Level,Reason:"渐进训练",
-            MaterialId:Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16]);
+            MaterialId:Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16],
+            TrailingSpace:trailingSpace);
     }
 }

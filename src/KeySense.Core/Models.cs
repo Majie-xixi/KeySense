@@ -7,13 +7,16 @@ public static class InteractionModels
 }
 
 public record Lesson(string Mode, string Text, bool Drill=false, bool Review=false,
-    string Focus="", int Stage=0, string Reason="", string MaterialId="", int[]? WordIds=null);
+    string Focus="", int Stage=0, string Reason="", string MaterialId="", int[]? WordIds=null,
+    bool TrailingSpace=false);
 public record Input(string Key);
 public record Settings(double Threshold=.95, int Samples=30, int IdleSeconds=5, int DailyMinutes=15,
-    double CourseAccuracy=.95, double CourseSpeed=.60, bool AllowBackspace=false)
+    double CourseAccuracy=.95, double CourseSpeed=.60, bool AllowBackspace=false,
+    bool Endless=false, int LessonWords=25)
 {
     public bool Valid => Threshold is >=.85 and <=1 && Samples is >=10 and <=100 && IdleSeconds is >=2 and <=120 &&
-        DailyMinutes is >=1 and <=240 && CourseAccuracy is >=.8 and <=1 && CourseSpeed is >0 and <=1;
+        DailyMinutes is >=1 and <=240 && CourseAccuracy is >=.8 and <=1 && CourseSpeed is >0 and <=1 &&
+        LessonWords is >=5 and <=100;
 }
 public record Stroke(bool Correct, long? Gap, string? Mistake);
 public record Round(Guid Id, DateTimeOffset Date, string Mode, bool Review, int Stage,
@@ -30,9 +33,27 @@ public record Round(Guid Id, DateTimeOffset Date, string Mode, bool Review, int 
 public record CourseState(int Level,string Focus,bool Fresh=true);
 public record CourseView(string Allowed,string Order,int Samples,double Accuracy,double? Speed,
     double RequiredAccuracy,double RequiredSpeed,string Mastered,string Announcement);
+public record LessonSummary(
+    int Words,
+    double Wpm,
+    double Accuracy,
+    int Score,
+    int BestStreak,
+    int Skips,
+    long ActiveMs,
+    double? WpmDelta,
+    double? AccuracyDelta,
+    string FocusKey,
+    int FocusHeatBefore,
+    int FocusHeatAfter,
+    int TodayLessons,
+    int DailyGoalLessons,
+    string Announcement,
+    string NextFocus);
 public record LiveStats(int Score,int Streak,int Best,long TodayMs,int DailyMinutes,int[] Heat,
     string Previous,string Upcoming,int Words,int PreviousBest,int Days,
-    int AccuracySamples,int AccuracyHits,CourseView? Course=null);
+    int AccuracySamples,int AccuracyHits,CourseView? Course=null,
+    bool Endless=false,int LessonWords=0,int TodayLessons=0,LessonSummary? Summary=null);
 public record Snapshot(Lesson Lesson,int Index,string Word,string Typed,int Caret,
     bool Paused,bool Idle,string Hint,int TargetIndex,double Accuracy,double Wpm,long ActiveMs,
     Round? Result,LiveStats? Live=null,bool ExpectingSpace=false,string? WrongKey=null,int WrongPulse=0);
@@ -47,6 +68,7 @@ public interface IStore
     void Save(Round round,int? stage=null);
     int Stage {get;set;}
     CourseState? Course {get;set;}
+    bool Endless {get;set;}
     Settings Settings {get;}
     string Root {get;}
     string? Warning {get;}

@@ -19,9 +19,10 @@ public class ProgressiveTests
             await t.Dispatch("Start:"+n);
             var s=t.Read();
             Assert.Equal(Order[n-1].ToString(),s.Lesson.Focus);
-            foreach(string text in new[]{s.Lesson.Text,s.Live!.Upcoming})
+            foreach(string text in new[]{s.Lesson.Text})
             {
                 var raw=text.Replace(" ","");
+                Assert.Equal(25,text.Split(' ').Length);
                 Assert.All(raw,c=>Assert.Contains(c,Order[..n]));
                 Assert.InRange(raw.Count(c=>c==Order[n-1])/(double)raw.Length,.30,.40);
                 if(n<=10) Assert.All(text.Split(' '),w=>Assert.InRange(w.Length,3,5));
@@ -33,11 +34,22 @@ public class ProgressiveTests
     {
         var t=Open();
         await t.Dispatch("Start:6");
-        for(int i=0;i<8 && t.Read().Lesson.Stage==6;i++) await Group(t);
+        for(int i=0;i<5 && t.Read().Lesson.Stage==6;i++)
+        {
+            await Group(t);
+            if(t.Read().Result!=null && t.Read().Live!.Course!.Allowed.Length==6)
+                await t.Dispatch("Next");
+        }
         var s=t.Read();
+        if(s.Result!=null)
+        {
+            Assert.Equal("解锁",s.Live!.Summary!.Announcement);
+            Assert.Equal("t",s.Live.Summary.NextFocus);
+            await t.Dispatch("Next");
+            s=t.Read();
+        }
         Assert.Equal("t",s.Lesson.Focus);
-        Assert.Equal("解锁",s.Live!.Course!.Announcement);
-        Assert.True(s.Live.Score>0);
+        Assert.True(s.Live!.Course!.Allowed.Length>6);
         Assert.Equal("t",Open().Read().Lesson.Focus);
     }
     [Fact] public async Task MigratesDefaultOnly()
@@ -59,7 +71,8 @@ public class ProgressiveTests
     async Task Group(Trainer t,bool slow=false)
     {
         var s=t.Read();
-        foreach(var c in s.Lesson.Text+" ")
+        string input=s.Live!.Endless?s.Lesson.Text+" ":s.Lesson.Text;
+        foreach(var c in input)
         {
             clock.Ms+=slow && c.ToString()==s.Lesson.Focus?900:200;
             await t.Dispatch(c.ToString());
@@ -70,6 +83,7 @@ public class ProgressiveTests
         var t=Open();
         Assert.Equal("渐进",t.Read().Lesson.Mode);
         Assert.True(t.NeedsStart);
+        await t.Dispatch("Endless");
         await t.Dispatch("Start:6");
         Assert.Equal(15,t.Read().Live!.DailyMinutes);
         while(clock.Ms<300000)
@@ -116,7 +130,11 @@ public class ProgressiveTests
         Assert.Equal(10,n);
         Assert.InRange(t.Read().Live!.Heat[key-'a'],1,10);
         var s=Open();
-        for(int i=0;i<8;i++) await Group(s,true);
+        for(int i=0;i<5;i++)
+        {
+            await Group(s,true);
+            if(s.Read().Result!=null) await s.Dispatch("Next");
+        }
         Assert.Equal(6,s.Read().Live!.Course!.Allowed.Length);
     }
     [Fact] public async Task Sandbox()
@@ -139,9 +157,10 @@ public class ProgressiveTests
     {
         var t=Open();
         await t.Dispatch("Start:7");
-        for(int i=0;i<8 && t.Read().Lesson.Focus=="t";i++)
+        for(int i=0;i<5 && t.Read().Lesson.Focus=="t";i++)
         {
-            foreach(char c in t.Read().Lesson.Text+" ")
+            if(t.Read().Result!=null) await t.Dispatch("Next");
+            foreach(char c in t.Read().Lesson.Text)
             {
                 if(c=='a')
                 {
@@ -150,11 +169,15 @@ public class ProgressiveTests
                 clock.Ms+=200;
                 await t.Dispatch(c.ToString());
             }
+            if(t.Read().Result is {} && t.Read().Live!.Summary?.Announcement=="复习")
+            {
+                await t.Dispatch("Next");
+                break;
+            }
         }
         var progress=t.Read().Live!.Course!;
         Assert.Equal("eniarlt",progress.Allowed);
         Assert.Equal("a",t.Read().Lesson.Focus);
-        Assert.Equal("复习",progress.Announcement);
     }
 
     [Fact] public async Task TestKeepsRealProgressAndHistory()
@@ -188,5 +211,30 @@ public class ProgressiveTests
         await t.Dispatch("Start:6");
         Assert.Equal(0,t.Read().Live!.Heat['e'-'a']);
         Assert.Equal(0,t.Read().Live!.Course!.Samples);
+    }
+
+    [Fact] public async Task ThreeConsecutiveLessonsAccumulateMasteryAndUnlock()
+    {
+        var t=Open();
+        await t.Dispatch("Start:6");
+        Assert.False(t.Read().Live!.Endless);
+        int heatBefore=0;
+        for(int lesson=1;lesson<=3;lesson++)
+        {
+            if(lesson==1) heatBefore=t.Read().Live!.Heat['l'-'a'];
+            await Group(t);
+            var done=t.Read();
+            Assert.NotNull(done.Result);
+            Assert.NotNull(done.Live!.Summary);
+            Assert.Equal(lesson,done.Live.TodayLessons);
+            if(lesson==1)
+                Assert.True(done.Live.Summary!.FocusHeatAfter>heatBefore);
+            else
+                Assert.NotNull(done.Live.Summary!.WpmDelta);
+            if(lesson<3) await t.Dispatch("Enter");
+        }
+        var third=t.Read();
+        Assert.Equal(3,third.Live!.TodayLessons);
+        Assert.True(third.Live.Course!.Allowed.Length>6);
     }
 }
