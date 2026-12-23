@@ -72,6 +72,9 @@ public sealed partial class GitHubUpdater : IUpdater
             || host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
     }
 
+    [GeneratedRegex(@"(?im)^[ \t]*(?:\*\*)?Full Changelog(?:\*\*)?:[ \t]*https://github\.com/[^/\s]+/[^/\s]+/compare/\S+[ \t]*\r?$")]
+    private static partial Regex ChangelogFooter();
+
     public static UpdateCheckResult ParseRelease(string json, string currentVersion)
     {
         using var doc = JsonDocument.Parse(json);
@@ -83,6 +86,7 @@ public sealed partial class GitHubUpdater : IUpdater
 
         string tag = el.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
         string notes = el.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "";
+        notes = ChangelogFooter().Replace(notes, "").Trim();
         string htmlUrl = el.TryGetProperty("html_url", out var h) ? h.GetString() ?? "" : "";
         if (string.IsNullOrWhiteSpace(tag) || ParseVersion(tag) == null)
             return new(false, currentVersion, null, "发布版本标签格式无法识别");

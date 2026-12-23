@@ -91,6 +91,12 @@ public sealed class UpdaterTests
         Assert.Equal("KeySense-0.6.0-win-x64.zip", result.Latest.AssetName);
         Assert.NotNull(result.Latest.Sha256Url);
 
+        const string footer = "**Full Changelog**: https://github.com/Majie-xixi/KeySense/compare/v0.6.2...v0.7.1";
+        string Notes(string body) => GitHubUpdater.ParseRelease(json.Replace("Release notes here", body), "0.5.0").Latest!.Notes;
+        Assert.Empty(Notes(footer));
+        Assert.Equal("修复重复启动", Notes(@"修复重复启动\r\n\r\n" + footer));
+        Assert.Equal("说明 https://github.com/example/docs", Notes("说明 https://github.com/example/docs"));
+
         string prerelease = json.Replace("\"prerelease\": false", "\"prerelease\": true");
         Assert.False(GitHubUpdater.ParseRelease(prerelease, "0.5.0").HasUpdate);
 
