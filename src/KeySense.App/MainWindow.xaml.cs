@@ -398,7 +398,7 @@ public partial class MainWindow : Window
                 $"数据目录已切换至：\n{chosen}\n\n应用将自动重启生效。\n（原目录文件已保留作为备份，确认无误后可自行清理。）",
                 "KeySense");
             if (Environment.ProcessPath is string exe && System.IO.File.Exists(exe))
-                Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false });
+                Process.Start(new ProcessStartInfo(exe, "--restart") { UseShellExecute = false });
             closing = true;
             timer.Stop();
             Close();

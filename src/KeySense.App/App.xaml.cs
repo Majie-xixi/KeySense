@@ -9,6 +9,14 @@ namespace KeySense.App;
 
 public partial class App : Application
 {
+    SingleInstance? instance;
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        instance?.Dispose();
+        base.OnExit(e);
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -16,6 +24,13 @@ public partial class App : Application
         if(e.Args.Contains("--smoke")) root=Path.Combine(Path.GetTempPath(),"ks-demo-"+Guid.NewGuid());
         else
         {
+            instance = new SingleInstance();
+            bool prepare = e.Args.Contains("--prepare-data");
+            if (!instance.Enter(e.Args.Contains("--restart"), prepare))
+            {
+                Shutdown(prepare ? 3 : 0);
+                return;
+            }
             while(true)
             {
                 try
@@ -70,6 +85,7 @@ public partial class App : Application
                 view.Loaded+=async (_,_)=>await view.Probe();
             }
             view.Show();
+            instance?.Listen(view);
         }
         catch(Exception ex)
         {
