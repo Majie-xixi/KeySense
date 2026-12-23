@@ -50,6 +50,8 @@ public partial class MainWindow : Window
     ReleaseInfo? availableRelease;
     CancellationTokenSource? updateCts;
     bool updating;
+    int reportDays = 7;
+    string lastReportMarkdown = "";
 
     public MainWindow(PracticeModel vm, IUpdater updater)
     {
@@ -105,7 +107,7 @@ public partial class MainWindow : Window
 
     async void OnText(object sender, TextCompositionEventArgs e)
     {
-        if (Overlay.IsVisible || UpdateOverlay.IsVisible || Welcome.IsVisible || e.Text.Length == 0) return;
+        if (Overlay.IsVisible || ReportOverlay.IsVisible || UpdateOverlay.IsVisible || Welcome.IsVisible || e.Text.Length == 0) return;
         e.Handled = true;
         if (e.Text.Length != 1 || e.Text[0] is < ' ' or > '~')
         {
@@ -136,6 +138,11 @@ public partial class MainWindow : Window
         if (UpdateOverlay.IsVisible)
         {
             if (e.Key == Key.Escape) { CloseUpdateOverlay(); e.Handled = true; }
+            return;
+        }
+        if (ReportOverlay.IsVisible)
+        {
+            if (e.Key == Key.Escape) { ReportOverlay.Visibility = Visibility.Collapsed; e.Handled = true; }
             return;
         }
         if (Overlay.IsVisible)
@@ -205,6 +212,7 @@ public partial class MainWindow : Window
             case "Keyboard": ToggleBoard(); return;
             case "History":
                 await Send("Pause");
+                DataDirLabel.Text = $"数据目录：{Trainer.DirectoryPath}";
                 Rows.Text = Trainer.History.Count == 0
                     ? "还没有训练记录，完成第一轮后回来看看。"
                     : string.Join("\n", Trainer.History.Select(r =>
@@ -214,12 +222,107 @@ public partial class MainWindow : Window
                         (r.AppVersion != null ? $"   v{r.AppVersion}" : "")));
                 Overlay.Visibility = Visibility.Visible;
                 return;
+            case "OpenReport":
+                Overlay.Visibility = Visibility.Collapsed;
+                ReportOverlay.Visibility = Visibility.Visible;
+                await LoadReportAsync(reportDays);
+                return;
+            case "Report:1":
+            case "Report:7":
+            case "Report:30":
+                if (int.TryParse(action[7..], out int days))
+                    await LoadReportAsync(days);
+                return;
+            case "CopyReport":
+                if (!string.IsNullOrEmpty(lastReportMarkdown))
+                {
+                    Clipboard.SetText(lastReportMarkdown);
+                    ReportModalStatus.Foreground = theme.Correct;
+                    ReportModalStatus.Text = "✓ 已复制到剪贴板，可直接 Ctrl+V 粘贴给 AI";
+                }
+                return;
+            case "ReportClose":
+                ReportOverlay.Visibility = Visibility.Collapsed;
+                return;
+            case "ChangeDir":
+                await ChangeDataDirectoryAsync();
+                return;
             case "Folder":
                 Process.Start(new ProcessStartInfo(Trainer.DirectoryPath) { UseShellExecute = true }); return;
             case "Close": Overlay.Visibility = Visibility.Collapsed; return;
             case "Export":
                 await Send(action); ReportStatus.Text = Trainer.Notice; return;
             default: await Send(action); return;
+        }
+    }
+
+    async Task LoadReportAsync(int days)
+    {
+        reportDays = days;
+        foreach (var (btn, d) in new[] { (Report1, 1), (Report7, 7), (Report30, 30) })
+        {
+            bool active = d == days;
+            btn.Background = active ? theme.AccentSoft : Brushes.Transparent;
+            btn.Foreground = active ? theme.Accent : theme.Secondary;
+            btn.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+        }
+        ReportModalStatus.Foreground = theme.Secondary;
+        ReportModalStatus.Text = "正在生成报告…";
+        try
+        {
+            string md = await Trainer.ExportReport(days);
+            lastReportMarkdown = md;
+            ReportPreview.Text = md;
+            string label = days <= 1 ? "今天" : $"最近 {days} 天";
+            ReportModalStatus.Text = $"已生成并保存{label}报告，点击“一键复制报告”即可粘贴给 AI";
+        }
+        catch (Exception ex)
+        {
+            ReportModalStatus.Foreground = theme.Error;
+            ReportModalStatus.Text = ex.Message;
+        }
+    }
+
+    async Task ChangeDataDirectoryAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "选择新的 KeySense 数据目录（请在 Git 仓库外部选择）",
+            InitialDirectory = System.IO.Directory.Exists(Trainer.DirectoryPath) ? Trainer.DirectoryPath : ""
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        string chosen = dialog.FolderName;
+        try
+        {
+            KeySense.Infrastructure.DataLocation.ValidateTarget(Trainer.DirectoryPath, chosen, AppContext.BaseDirectory);
+            bool useExisting = KeySense.Infrastructure.DataLocation.HasExistingDatabase(chosen);
+            if (useExisting)
+            {
+                var confirm = MessageBox.Show(
+                    $"目标目录已存在 KeySense 训练库：\n{chosen}\n\n是否直接切换使用该目录的现有数据？（不覆盖目标数据）",
+                    "KeySense", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (confirm != MessageBoxResult.Yes) return;
+            }
+            if (Trainer.IsTest) await Send("Test");
+            await Send("End");
+            if (Trainer.Unsaved)
+            {
+                MessageBox.Show("当前训练记录尚未保存，请先重试保存后再迁移数据目录。", "KeySense");
+                return;
+            }
+            KeySense.Infrastructure.DataLocation.Migrate(Trainer.DirectoryPath, chosen, useExisting, appDir: AppContext.BaseDirectory);
+            MessageBox.Show(
+                $"数据目录已切换至：\n{chosen}\n\n应用将自动重启生效。\n（原目录文件已保留作为备份，确认无误后可自行清理。）",
+                "KeySense");
+            if (Environment.ProcessPath is string exe && System.IO.File.Exists(exe))
+                Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false });
+            closing = true;
+            timer.Stop();
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "更改数据目录失败", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

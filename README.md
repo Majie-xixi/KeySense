@@ -1,6 +1,6 @@
 # KeySense · 键感
 
-面向 Windows x64 的离线练习工具。当前版本 [v0.6.0](CHANGELOG.md) 默认进入渐进训练，另有全键训练、标准指法、英文逐轮训练和本地专项课程。中文跟打、代码练习和自定义文章属于后续版本。
+面向 Windows x64 的离线练习工具。当前版本 [v0.6.1](CHANGELOG.md) 默认进入渐进训练，另有全键训练、标准指法、英文逐轮训练和本地专项课程。中文跟打、代码练习和自定义文章属于后续版本。
 
 ## 启动
 
@@ -40,7 +40,7 @@
 
 ## 本地配置与课程
 
-数据位于 %LocalAppData% 下的 KeySense 文件夹。应用关闭后备份整个文件夹。SQLite 为唯一训练记录来源。修改 Config/algorithm.json 后重启生效。threshold 是解锁准确率，samples 是每个重点键最少尝试次数，idleSeconds 是自动暂停秒数。
+数据默认位于 `%LocalAppData%\KeySense\`。如需迁出 C 盘，可在“记录”弹窗中点击 **更改数据目录** 选择仓库及安装目录以外的任意本地文件夹（自动安全备份迁移数据库与配置并重启；指针记录于 `%LocalAppData%\KeySense\data-root.txt`）。“记录”中的 **AI 分析报告** 支持切换今天 / 最近 7 天 / 最近 30 天、应用内预览及一键复制给 AI。应用关闭后备份整个文件夹。SQLite 为唯一训练记录来源。修改 Config/algorithm.json 后重启生效。threshold 是解锁准确率，samples 是每个重点键最少尝试次数，idleSeconds 是自动暂停秒数。
 
 将以下两个 UTF-8 文件放在数据目录的 AI 子目录，再点击“导入专项”。示例只使用起始键。
 

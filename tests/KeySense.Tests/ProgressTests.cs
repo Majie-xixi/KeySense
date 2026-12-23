@@ -193,5 +193,63 @@ public sealed class ProgressTests
         Assert.Contains("已排除 1 轮旧交互模型",md);
         Assert.DoesNotContain("## 指法",md);
     }
+
+    [Fact] public void DataLocationRejectsGitRepoAndAppDir()
+    {
+        string current=Path.Combine(root,"cur");
+        string repo=Path.Combine(root,"fake-repo");
+        Directory.CreateDirectory(Path.Combine(repo,".git"));
+        string insideRepo=Path.Combine(repo,"sub");
+        Assert.True(DataLocation.IsInsideGitRepo(insideRepo));
+        Assert.Throws<InvalidDataException>(()=>DataLocation.ValidateTarget(current,insideRepo));
+
+        string appDir=Path.Combine(root,"app");
+        Directory.CreateDirectory(appDir);
+        Assert.Throws<InvalidDataException>(()=>DataLocation.ValidateTarget(current,Path.Combine(appDir,"data"),appDir));
+        Assert.Throws<InvalidDataException>(()=>DataLocation.ValidateTarget(current,current));
+    }
+
+    [Fact] public void DataLocationMigratesDatabaseAndResolvesPointer()
+    {
+        string src=Path.Combine(root,"src-data");
+        string dst=Path.Combine(root,"dst-data");
+        string pointer=Path.Combine(root,"pointer","data-root.txt");
+        var db=new Store(src);
+        db.Save(Drill(20,false));
+        File.WriteAllText(Path.Combine(src,"Config","theme.txt"),"light");
+        DataLocation.Migrate(src,dst,useExistingTarget:false,pointerFile:pointer);
+        Assert.Equal(Path.GetFullPath(dst),DataLocation.ResolveRoot(defaultRoot:src,pointerFile:pointer));
+        var migrated=new Store(dst);
+        Assert.Single(migrated.History());
+        Assert.Equal("light",File.ReadAllText(Path.Combine(dst,"Config","theme.txt")));
+    }
+
+    [Fact] public void ExportReportFiltersToday7And30Days()
+    {
+        var db=new Store(root,new FixedClock());
+        var day=DateTimeOffset.UnixEpoch.AddDays(20);
+        db.Save(Drill(20,false) with {Date=day,Mode="today"});
+        db.Save(Drill(20,false) with {Date=day.AddDays(-5),Mode="week"});
+        db.Save(Drill(20,false) with {Date=day.AddDays(-20),Mode="month"});
+        db.Save(Drill(20,false) with {Date=day.AddDays(-40),Mode="old"});
+
+        string todayMd=db.ExportReport(1);
+        Assert.Contains("today",todayMd);
+        Assert.DoesNotContain("week",todayMd);
+        Assert.True(File.Exists(Path.Combine(root,"Reports","today.md")));
+
+        string weekMd=db.ExportReport(7);
+        Assert.Contains("today",weekMd);
+        Assert.Contains("week",weekMd);
+        Assert.DoesNotContain("month",weekMd);
+        Assert.True(File.Exists(Path.Combine(root,"Reports","weekly.md")));
+
+        string monthMd=db.ExportReport(30);
+        Assert.Contains("today",monthMd);
+        Assert.Contains("week",monthMd);
+        Assert.Contains("month",monthMd);
+        Assert.DoesNotContain("old",monthMd);
+        Assert.True(File.Exists(Path.Combine(root,"Reports","monthly.md")));
+    }
 }
 

@@ -241,5 +241,6 @@ public class ContinuousTests
         public string? Warning=>null;
         public Lesson[] Import(string allowed)=>[];
         public void Export() {}
+        public string ExportReport(int days=7)=>"";
     }
 }

@@ -74,6 +74,7 @@ public interface IStore
     string? Warning {get;}
     Lesson[] Import(string allowed);
     void Export();
+    string ExportReport(int days=7);
 }
 
 public interface ITrainer
@@ -82,6 +83,7 @@ public interface ITrainer
     bool IsTest {get;}
     Snapshot Read();
     Task Dispatch(string action);
+    Task<string> ExportReport(int days=7);
     IReadOnlyList<Round> History {get;}
     string Notice {get;}
     string NextKeys {get;}

@@ -203,16 +203,25 @@ public sealed class Store : IStore
         .ToDictionary(g=>g.Key,g=>g.Sum(p=>p.Value));
     static string Cell(string text)=>text.Replace("|","\\|").Replace("<","&lt;").Replace(">","&gt;");
 
-    public void Export()
+    public void Export() => ExportReport(7);
+
+    public string ExportReport(int days=7)
     {
         var rows=History();
         WriteLogs(rows);
         var now=clock.GetUtcNow();
-        var windowRows=rows.Where(r=>!r.Interrupted && r.Date>=now.AddDays(-7) && r.Date<=now).ToList();
+        var localToday=DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        var windowRows=days<=1
+            ? rows.Where(r=>!r.Interrupted &&
+                DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(r.Date,clock.LocalTimeZone).DateTime)==localToday).ToList()
+            : rows.Where(r=>!r.Interrupted && r.Date>=now.AddDays(-days) && r.Date<=now).ToList();
         var recent=windowRows.Where(r=>r.InputModel==InteractionModels.CharBlock).ToList();
         int legacyCount=windowRows.Count-recent.Count;
-        var report=new StringBuilder("# KeySense · 最近 7 天\n\n请区分训练与复测，结合样本量指出两个弱项，安排 10 分钟训练和换题复测。样本不足时说明原因，不推断实际使用的手指。\n");
+        string title=days<=1?"今天":$"最近 {days} 天";
+        string fileName=days<=1?"today.md":days==7?"weekly.md":"monthly.md";
+        var report=new StringBuilder($"# KeySense · {title}\n\n请区分训练与复测，结合样本量指出两个弱项，安排 10 分钟训练和换题复测。样本不足时说明原因，不推断实际使用的手指。\n");
         if(legacyCount>0) report.AppendLine($"\n注：已排除 {legacyCount} 轮旧交互模型（word-edit）记录，避免新旧口径混算。");
+        if(recent.Count==0) report.AppendLine("\n所选时间范围内暂无新交互模型（char-block）的已完成训练记录。\n");
         foreach(var mode in recent.GroupBy(r=>r.Mode))
         {
             report.AppendLine($"\n## {mode.Key}\n\n日期 | 类型 | 首击正确 | WPM | 跳过 | 有效秒\n---|---|---|---|---|---");
@@ -228,10 +237,12 @@ public sealed class Store : IStore
             if(pairs.Count==0) report.AppendLine("暂无记录");
             foreach(var p in pairs) report.AppendLine($"- {Cell(p.Key)} × {p.Value}");
         }
-        Write(Path.Combine(Root,"Reports","weekly.md"),report.ToString());
+        string content=report.ToString();
+        Write(Path.Combine(Root,"Reports",fileName),content);
         Write(Path.Combine(Root,"AI","weaknesses.json"),JsonSerializer.Serialize(recent.GroupBy(r=>r.Mode)
-            .Select(g=>new {mode=g.Key,inputModel=InteractionModels.CharBlock,keys=Summary(g),pairs=Pairs(g)}),json));
+            .Select(g=>new {mode=g.Key,inputModel=InteractionModels.CharBlock,days,keys=Summary(g),pairs=Pairs(g)}),json));
         Warning=null;
+        return content;
     }
 
     record Plan(int Version,string PlanId,string[] Targets,string[] ExerciseIds,string Mode="drill");

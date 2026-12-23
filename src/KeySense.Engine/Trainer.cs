@@ -121,9 +121,7 @@ public sealed class Trainer : ITrainer
         }
         if(action=="Export")
         {
-            Saving=true;
-            try { await writing; if(!Unsaved){await Task.Run(store.Export); Notice="已导出最近 7 天报告和弱点摘要";} }
-            finally { Saving=false; }
+            await ExportReport(7);
             return;
         }
         if(stream!=null)
@@ -225,6 +223,21 @@ public sealed class Trainer : ITrainer
         if(action.Length==1 || action=="Skip") { started=true; Notice=""; }
         session.Send(new(action));
         if(Read().Result is {} result) await Save(result);
+    }
+
+    public async Task<string> ExportReport(int days=7)
+    {
+        if(sandbox!=null) return "测试模式不导出正式报告";
+        Saving=true;
+        try
+        {
+            await writing;
+            if(Unsaved) throw new InvalidOperationException("尚有未保存的训练记录，请先重试保存");
+            string md=await Task.Run(()=>store.ExportReport(days));
+            Notice=days<=1?"已导出今天报告和弱点摘要":$"已导出最近 {days} 天报告和弱点摘要";
+            return md;
+        }
+        finally { Saving=false; }
     }
 
     async Task Save(Round result)
