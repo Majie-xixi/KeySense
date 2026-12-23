@@ -232,4 +232,39 @@ public class SessionTests
         Type(s,"cat");
         Assert.Equal(200,s.Read().Result!.ActiveMs);
     }
+
+    [Fact] public void InitialAccuracyHasZeroSamples()
+    {
+        var drill=Start("fj jf",mode:"指法",drill:true).Read();
+        Assert.Equal(0,drill.AccuracySamples);
+        Assert.Equal(0,drill.AccuracyHits);
+        Assert.Equal(0,drill.Accuracy);
+
+        var english=Start("cat dog",mode:"英文").Read();
+        Assert.Equal(0,english.AccuracySamples);
+        Assert.Equal(0,english.AccuracyHits);
+        Assert.Equal(0,english.Accuracy);
+    }
+
+    [Fact] public void DrillRequiresSpaceBetweenGroups()
+    {
+        var s=Start("fj jf",mode:"指法",drill:true);
+        Type(s," ");
+        Assert.Equal(0,s.Read().Caret);
+        Assert.Equal(" ",s.Read().WrongKey);
+        Type(s,"fj");
+        Assert.True(s.Read().ExpectingSpace);
+        Assert.Equal(0,s.Read().Index);
+        Type(s," ");
+        Assert.Equal(1,s.Read().Index);
+        Assert.Equal(0,s.Read().Caret);
+        Type(s,"jf");
+        var r=s.Read().Result!;
+        Assert.Equal(4,r.Total);
+        Assert.Equal(3,r.Correct);
+        Assert.Equal(5,r.SpeedChars);
+        Assert.False(r.Keys.ContainsKey(" "));
+        Assert.Equal(" ",r.Keys["f"].First().Mistake);
+        Assert.Equal(2,r.Keys["f"].Count);
+    }
 }

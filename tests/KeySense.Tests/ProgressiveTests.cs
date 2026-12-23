@@ -237,4 +237,19 @@ public class ProgressiveTests
         Assert.Equal(3,third.Live!.TodayLessons);
         Assert.True(third.Live.Course!.Allowed.Length>6);
     }
+
+    [Fact] public async Task ReviewFocusDoesNotJumpAwayBeforeSixtySamples()
+    {
+        var db=new Store(root,clock);
+        db.Course=new CourseState(7,"r",Fresh:false);
+        var t=new Trainer(db,clock,new Random(55));
+        Assert.Equal("r",t.Read().Lesson.Focus);
+        Assert.Equal("r",t.Read().Live!.Course!.Focus);
+        await Group(t);
+        var done=t.Read();
+        Assert.NotNull(done.Result);
+        Assert.Equal("r",done.Live!.Course!.Focus);
+        Assert.InRange(done.Live.Course.Samples,1,59);
+        Assert.Equal("r",done.Live.Summary!.NextFocus);
+    }
 }

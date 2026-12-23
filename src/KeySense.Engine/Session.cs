@@ -19,7 +19,7 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
     internal Action<CharEvent>? OnChar {get;init;}
     readonly string[] words=lesson.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries);
     string Goal=>words[index];
-    bool NeedsSpace=>!lesson.Drill && (index+1<words.Length || lesson.TrailingSpace);
+    bool NeedsSpace=>index+1<words.Length || lesson.TrailingSpace;
     bool ExpectingSpace=>NeedsSpace && caret==Goal.Length;
     string typed="", hint="";
     string? wrongKey;
@@ -48,9 +48,10 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
         int ok=right+okInWord;
         return new(lesson,index,Goal,typed,caret,paused,
             !paused && result==null && Gap>Limit,hint,caret,
-            result?.Accuracy ?? (attempts==0 ? 1 : ok/(double)attempts),
+            result?.Accuracy ?? (attempts==0 ? 0 : ok/(double)attempts),
             result?.Wpm ?? (duration==0 ? 0 : 12000.0*(speedChars+maxReached)/duration),
-            duration,result,ExpectingSpace:ExpectingSpace,WrongKey:wrongKey,WrongPulse:wrongPulse);
+            duration,result,ExpectingSpace:ExpectingSpace,WrongKey:wrongKey,WrongPulse:wrongPulse,
+            AccuracySamples:result?.Total ?? attempts,AccuracyHits:result?.Correct ?? ok);
     }
 
     void Tick()

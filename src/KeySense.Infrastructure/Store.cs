@@ -250,11 +250,28 @@ public sealed class Store : IStore
     record Item(string Id,string Text,bool Review);
     public Lesson[] Import(string allowed)
     {
+        string aiDir=Path.Combine(Root,"AI");
+        string[] required=["training_plan.json","exercises.json"];
+        var missing=required.Where(f=>!File.Exists(Path.Combine(aiDir,f))).ToArray();
+        if(missing.Length>0)
+            throw new InvalidDataException(
+                $"缺少专项课程文件：{string.Join("、",missing)}\n\n" +
+                $"请将 training_plan.json 和 exercises.json 放入目录：\n{aiDir}\n\n" +
+                "要求：UTF-8 编码 JSON，单个文件不超过 250 KB。");
         T Load<T>(string name) where T:class
         {
-            var file=new FileInfo(Path.Combine(Root,"AI",name+".json"));
-            if(!file.Exists || file.Length>256000) throw new InvalidDataException("缺少文件或文件过大");
-            return JsonSerializer.Deserialize<T>(File.ReadAllText(file.FullName),json)??throw new InvalidDataException();
+            var file=new FileInfo(Path.Combine(aiDir,name+".json"));
+            if(file.Length>256000)
+                throw new InvalidDataException($"专项课程文件过大：{file.Name}（{file.Length / 1024} KB，上限 250 KB）\n\n目录：{aiDir}");
+            try
+            {
+                return JsonSerializer.Deserialize<T>(File.ReadAllText(file.FullName),json)
+                    ??throw new InvalidDataException($"专项课程文件内容为空：{file.Name}\n\n目录：{aiDir}");
+            }
+            catch(JsonException)
+            {
+                throw new InvalidDataException($"专项课程文件 JSON 格式无效：{file.Name}\n\n目录：{aiDir}");
+            }
         }
         var plan=Load<Plan>("training_plan");
         var bank=Load<Bank>("exercises");

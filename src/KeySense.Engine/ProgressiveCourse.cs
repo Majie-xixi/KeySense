@@ -56,7 +56,7 @@ internal sealed class ProgressiveCourse
         double? Ratio(char c)=>baseline/Median(samples[c]);
         bool Passed(char c)=>samples[c].Count==Window && Accuracy(c)>=rules.CourseAccuracy && Ratio(c)>=rules.CourseSpeed;
         return view=new(Allowed,Order,samples[Focus].Count,Accuracy(Focus),Ratio(Focus),
-            rules.CourseAccuracy,rules.CourseSpeed,new string(Allowed.Where(Passed).ToArray()),message);
+            rules.CourseAccuracy,rules.CourseSpeed,new string(Allowed.Where(Passed).ToArray()),message,State.Focus);
     }
 
     public void Complete(bool skipped)
@@ -78,10 +78,13 @@ internal sealed class ProgressiveCourse
                 State=Initial(State.Level+1);
                 message="解锁";
             }
-            else State=new(26,Allowed.OrderBy(c=>Heat[c-'a']).First().ToString(),false);
+            else
+            {
+                var nextKey=Allowed.OrderBy(c=>Heat[c-'a']).First().ToString();
+                State=new(26,nextKey,false);
+                if(nextKey!=Focus.ToString()) message="复习";
+            }
         }
-        else if(!State.Fresh && stats.Samples<Window && weak==null)
-            State=new(State.Level,Allowed.OrderBy(c=>Heat[c-'a']).First().ToString(),false);
         view=null;
     }
 

@@ -122,6 +122,7 @@ public sealed class Trainer : ITrainer
         if(action=="Export")
         {
             await ExportReport(7);
+            Notice="已导出最近 7 天报告和弱点摘要";
             return;
         }
         if(stream!=null)
@@ -153,7 +154,12 @@ public sealed class Trainer : ITrainer
                 return;
             }
             if(NeedsStart && action is not ("连续" or "指法" or "英文" or "专项" or "渐进")) return;
-            if(action=="End") {await FinishStream();return;}
+            if(action=="End")
+            {
+                await FinishStream();
+                if(!Unsaved && store.Warning==null) Notice="";
+                return;
+            }
             if(action=="Enter" && state.Result!=null) action="Next";
             if(action is not ("渐进" or "连续" or "英文" or "指法" or "专项" or "Next" or "Restart"))
             {
@@ -234,7 +240,6 @@ public sealed class Trainer : ITrainer
             await writing;
             if(Unsaved) throw new InvalidOperationException("尚有未保存的训练记录，请先重试保存");
             string md=await Task.Run(()=>store.ExportReport(days));
-            Notice=days<=1?"已导出今天报告和弱点摘要":$"已导出最近 {days} 天报告和弱点摘要";
             return md;
         }
         finally { Saving=false; }

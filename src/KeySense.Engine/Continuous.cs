@@ -177,7 +177,8 @@ internal sealed class Continuous
             Endless:endless,LessonWords:lessonWords,TodayLessons:todayLessons);
         return s with {Live=live,ActiveMs=ms,
             Wpm=ms<1000?0:speedCount*12000d/Math.Min(30000,ms),
-            Accuracy=attempts.Count==0?0:hits/(double)attempts.Count};
+            Accuracy=attempts.Count==0?0:hits/(double)attempts.Count,
+            AccuracySamples=attempts.Count,AccuracyHits=hits};
     }
 
     public Round? Send(string action)
@@ -185,7 +186,22 @@ internal sealed class Continuous
         if(ended!=null) return null;
         var before=current.Read();
         bool stop=action=="End";
-        if(stop && !Started) return null;
+        if(stop && !Started)
+        {
+            current.Send(new("End"));
+            var afterEmpty=current.Read();
+            var finalEmpty=Read();
+            ended=finalEmpty with {
+                Result=afterEmpty.Result,
+                ActiveMs=0,
+                Accuracy=0,
+                Wpm=0,
+                AccuracySamples=0,
+                AccuracyHits=0,
+                Live=finalEmpty.Live! with {TodayMs=daily.GetValueOrDefault(Today),TodayLessons=todayLessons}
+            };
+            return null;
+        }
         if(before.Paused && action is not ("End" or "Resume")) return null;
         current.Send(new(action));
         var after=current.Read();
@@ -220,6 +236,7 @@ internal sealed class Continuous
             }
             var final=Read();
             ended=final with {Result=summary,ActiveMs=summary.ActiveMs,Accuracy=summary.Accuracy,Wpm=summary.Wpm,
+                AccuracySamples=summary.Total,AccuracyHits=summary.Correct,
                 Live=final.Live! with {TodayMs=daily.GetValueOrDefault(Today),TodayLessons=todayLessons}};
             return empty?null:record;
         }
@@ -258,6 +275,7 @@ internal sealed class Continuous
                 NextFocus:nextFocus);
             var final=Read();
             ended=final with {Result=record,ActiveMs=record.ActiveMs,Accuracy=record.Accuracy,Wpm=record.Wpm,
+                AccuracySamples=record.Total,AccuracyHits=record.Correct,
                 Live=final.Live! with {TodayMs=daily.GetValueOrDefault(Today),TodayLessons=todayLessons,
                     Summary=lessonSummary,Course=course?.View()}};
             return record;

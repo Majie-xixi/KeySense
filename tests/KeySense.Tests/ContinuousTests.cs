@@ -222,6 +222,20 @@ public class ContinuousTests
         Assert.True(done2.Live.Summary!.WpmDelta>0);
         Assert.NotNull(done2.Live.Summary.AccuracyDelta);
     }
+
+    [Fact] public async Task EndBeforeTypingEndsViewWithoutSavingEmptyRound()
+    {
+        var t=Start(endless:false);
+        await t.Dispatch("End");
+        var done=t.Read();
+        Assert.NotNull(done.Result);
+        Assert.True(done.Result!.Interrupted);
+        Assert.Equal(0,done.Result.Total);
+        Assert.Equal(0,done.AccuracySamples);
+        Assert.Equal(0,done.AccuracyHits);
+        Assert.Empty(t.History);
+        Assert.Empty(new Store(root).History());
+    }
     sealed class TestStore : IStore
     {
         public readonly ManualResetEventSlim Gate=new();

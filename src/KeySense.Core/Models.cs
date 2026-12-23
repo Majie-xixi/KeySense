@@ -32,7 +32,7 @@ public record Round(Guid Id, DateTimeOffset Date, string Mode, bool Review, int 
 }
 public record CourseState(int Level,string Focus,bool Fresh=true);
 public record CourseView(string Allowed,string Order,int Samples,double Accuracy,double? Speed,
-    double RequiredAccuracy,double RequiredSpeed,string Mastered,string Announcement);
+    double RequiredAccuracy,double RequiredSpeed,string Mastered,string Announcement,string Focus="");
 public record LessonSummary(
     int Words,
     double Wpm,
@@ -56,7 +56,8 @@ public record LiveStats(int Score,int Streak,int Best,long TodayMs,int DailyMinu
     bool Endless=false,int LessonWords=0,int TodayLessons=0,LessonSummary? Summary=null);
 public record Snapshot(Lesson Lesson,int Index,string Word,string Typed,int Caret,
     bool Paused,bool Idle,string Hint,int TargetIndex,double Accuracy,double Wpm,long ActiveMs,
-    Round? Result,LiveStats? Live=null,bool ExpectingSpace=false,string? WrongKey=null,int WrongPulse=0);
+    Round? Result,LiveStats? Live=null,bool ExpectingSpace=false,string? WrongKey=null,int WrongPulse=0,
+    int AccuracySamples=0,int AccuracyHits=0);
 public interface ISession
 {
     Snapshot Read();

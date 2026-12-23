@@ -85,6 +85,7 @@ public partial class MainWindow
         Fade(HeatPanel, .48);
         Fade(BottomBar, .24);
         Fade(LessonProgressPanel, .55);
+        Fade(TestBanner, .65);
     }
 
     void RestoreHeader()
@@ -92,7 +93,7 @@ public partial class MainWindow
         if (!dimmed) return;
         reveal.Stop();
         dimmed = false;
-        foreach (var item in new UIElement[] { Navigation, HistoryButton, Trial, ThemeToggle, Daily, MetricsPanel, HeatPanel, BottomBar, LessonProgressPanel })
+        foreach (var item in new UIElement[] { Navigation, HistoryButton, Trial, ThemeToggle, Daily, MetricsPanel, HeatPanel, BottomBar, LessonProgressPanel, TestBanner })
             Fade(item, 1);
     }
 
@@ -217,10 +218,11 @@ public partial class MainWindow
         bool showLane = stream && s.Result == null;
         bool showSummary = stream && s.Result != null && live?.Summary != null;
         var course = live?.Course;
+        string displayFocus = course is { Focus.Length: > 0 } ? course.Focus : s.Lesson.Focus;
         Advance.Visibility = RollBack.Visibility = CourseStatus.Visibility = Show(course != null);
         EndlessToggle.Visibility = Show(stream && s.Result == null);
         EndlessToggle.Content = live?.Endless == true ? "无限流：开" : "无限流：关";
-        if (course != null) RenderCourse(course, s.Lesson.Focus);
+        if (course != null) RenderCourse(course, displayFocus);
         else lastAnnouncement = "";
         AdvanceToast.Visibility = Show(course != null && active);
         LessonProgressPanel.Visibility = Show(stream && !live!.Endless && s.Result == null);
@@ -248,6 +250,7 @@ public partial class MainWindow
         Next.Content = stream ? "下一课  Enter" : "下一轮  Enter";
         if (showSummary) Next.Visibility = Visibility.Collapsed;
         EndRun.Visibility = Show(stream && s.Result == null);
+        EndRun.Content = live?.Endless == true ? "结束结算" : "结束本课";
         if (!active || s.Idle || s.WrongKey != null || Trainer.Unsaved) RestoreHeader();
         Guide.HorizontalAlignment = stream ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         Guide.Margin = new Thickness(0);
@@ -257,7 +260,7 @@ public partial class MainWindow
                 ? "无限连续流  ·  Tab 跳词  ·  Esc 暂停  ·  暂停内可切回分段课程"
                 : "逐字推进，敲对前进  ·  Tab 跳词  ·  Esc 暂停  ·  本课敲完自动结算";
 
-        string focus = s.Lesson.Focus;
+        string focus = displayFocus;
         for (int i = 0; i < 26; i++)
         {
             var (frame, key, bar) = cells[i];
@@ -287,7 +290,8 @@ public partial class MainWindow
                 : $"{key.Text}  ·  熟练度 {level}%";
         }
 
-        FocusLabel.Text = $"重点键 {focus.ToUpperInvariant()}  ·  {FingerName(focus.ToUpperInvariant())}  ·  {live.Heat[focus[0] - 'a']}%";
+        bool focusShifted = s.Result != null && course != null && displayFocus != s.Lesson.Focus;
+        FocusLabel.Text = $"{(focusShifted ? "下课重点" : "重点键")} {focus.ToUpperInvariant()}  ·  {FingerName(focus.ToUpperInvariant())}  ·  {live.Heat[focus[0] - 'a']}%";
         if (Trainer.IsTest) Notice.Text = "测试模式  ·  不写入训练记录、目标或解锁进度";
         Count.Text = "";
         if (s.Result != null)
@@ -325,27 +329,37 @@ public partial class MainWindow
                 SummaryDailyLessons.Text = Trainer.IsTest
                     ? "测试模式 · 未计入"
                     : $"今日 {sum.TodayLessons} / {sum.DailyGoalLessons} 课";
-                SummaryBadge.Visibility = Show(sum.Announcement != "");
+                bool hasBadge = sum.Announcement != "" || sum.NextFocus != sum.FocusKey;
+                SummaryBadge.Visibility = Show(hasBadge);
                 SummaryBadgeText.Text = sum.Announcement == "解锁"
                     ? $"解锁新键 {sum.NextFocus.ToUpperInvariant()}"
-                    : $"下课复习 {sum.NextFocus.ToUpperInvariant()}";
+                    : sum.Announcement == "复习"
+                        ? $"下课复习 {sum.NextFocus.ToUpperInvariant()}"
+                        : $"下课切换 {sum.NextFocus.ToUpperInvariant()}";
                 Highlight("");
                 return true;
             }
+            bool emptyRun = s.Result.Total == 0 && s.Result.Skips == 0 && live.Words == 0;
             Prompt.Foreground = theme.Accent;
             Prompt.FontFamily = FontFamily;
-            Prompt.Text = s.Result.Interrupted ? "本课已中止" : "训练完成";
-            Entry.Inlines.Add(new Run($"完成 {live.Words} 词   ·   得分 {live.Score}   ·   最长连对 {live.Best}   ·   跳过 {s.Result.Skips} 词")
+            Prompt.Text = emptyRun ? "本课已结束" : s.Result.Interrupted ? "本课已中止" : "训练完成";
+            Entry.Inlines.Add(new Run(emptyRun
+                ? "本次尚未开始输入，未写入训练记录"
+                : $"完成 {live.Words} 词   ·   得分 {live.Score}   ·   最长连对 {live.Best}   ·   跳过 {s.Result.Skips} 词")
             {
                 FontFamily = FontFamily,
                 FontSize = 15,
                 Foreground = theme.Secondary
             });
-            Guide.Text = Trainer.IsTest
-                ? "测试结束，未写入正式记录"
-                : live.Best > live.PreviousBest
-                    ? "刷新最长连对纪录！按 Enter 继续"
-                    : "已保存本次训练，按 Enter 开始新一轮";
+            Guide.Text = emptyRun
+                ? "按 Enter 开始新课，或点击上方切换模式"
+                : Trainer.IsTest
+                    ? "测试结束，未写入正式记录"
+                    : s.Result.Interrupted
+                        ? "已保存已练部分，按 Enter 开始下一课"
+                        : live.Best > live.PreviousBest
+                            ? "刷新最长连对纪录！按 Enter 继续"
+                            : "已保存本次训练，按 Enter 开始新一轮";
             if (Trainer.Unsaved || Trainer.Saving) Guide.Text = Notice.Text;
             Highlight("");
             return true;
@@ -374,8 +388,9 @@ public partial class MainWindow
         SampleFill.Width = 68 * p.Samples / 60d;
         string speed = p.Speed?.ToString("0%") ?? "—";
         string accuracy = p.Samples == 0 ? "—" : p.Accuracy.ToString("0.0%");
-        CourseInfo.Text = $"{p.Samples}/60  ·  首击 {accuracy}  ·  速度 {speed}  ·  {n}/26 键";
-        CourseInfo.ToolTip = $"逐字更新进度。目标：首击 ≥ {p.RequiredAccuracy:0%}，相对速度 ≥ {p.RequiredSpeed:0%}。";
+        string keyLabel = (p.Focus.Length > 0 ? p.Focus : focus).ToUpperInvariant();
+        CourseInfo.Text = $"{keyLabel} 样本 {p.Samples}/60  ·  首击 {accuracy}  ·  速度 {speed}  ·  {n}/26 键";
+        CourseInfo.ToolTip = $"当前重点键 {keyLabel} 的最近 60 次样本进度。达标解锁条件：60/60 样本、首击 ≥ {p.RequiredAccuracy:0%}、相对速度 ≥ {p.RequiredSpeed:0%}。";
     }
 
     void DrawLane(Snapshot s, LiveStats live)

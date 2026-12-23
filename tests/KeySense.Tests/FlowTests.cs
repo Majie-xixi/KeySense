@@ -20,7 +20,7 @@ public class FlowTests
         var lesson=flow.Read().Lesson;
         await flow.Dispatch("Unlock");
         Assert.Equal(lesson,flow.Read().Lesson);
-        foreach(char k in lesson.Text.Replace(" ","")) await flow.Dispatch(k.ToString());
+        foreach(char k in lesson.Text) await flow.Dispatch(k.ToString());
         Assert.Single(flow.History);
         Assert.NotNull(flow.Read().Result);
         await flow.Dispatch("Next");

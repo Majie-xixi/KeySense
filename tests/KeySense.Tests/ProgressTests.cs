@@ -251,5 +251,14 @@ public sealed class ProgressTests
         Assert.DoesNotContain("old",monthMd);
         Assert.True(File.Exists(Path.Combine(root,"Reports","monthly.md")));
     }
+
+    [Fact] public void ImportErrorNamesMissingFilesAndAiDirectory()
+    {
+        var db=new Store(root);
+        var ex=Assert.Throws<InvalidDataException>(()=>db.Import("fj"));
+        Assert.Contains("training_plan.json",ex.Message);
+        Assert.Contains("exercises.json",ex.Message);
+        Assert.Contains(Path.Combine(root,"AI"),ex.Message);
+    }
 }
 

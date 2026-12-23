@@ -52,6 +52,7 @@ public partial class MainWindow : Window
     bool updating;
     int reportDays = 7;
     string lastReportMarkdown = "";
+    Func<Task>? pendingDialogAction;
 
     public MainWindow(PracticeModel vm, IUpdater updater)
     {
@@ -94,20 +95,52 @@ public partial class MainWindow : Window
         await Dispatcher.InvokeAsync(Close, DispatcherPriority.Background);
     }
 
+    void ShowDialog(string title, string body, string primaryText, Func<Task> onPrimary, string secondaryText = "取消")
+    {
+        DialogTitle.Text = title;
+        DialogBody.Text = body;
+        DialogPrimary.Content = primaryText;
+        DialogSecondary.Content = secondaryText;
+        pendingDialogAction = onPrimary;
+        DialogOverlay.Visibility = Visibility.Visible;
+    }
+
+    void CloseDialog()
+    {
+        pendingDialogAction = null;
+        DialogOverlay.Visibility = Visibility.Collapsed;
+    }
+
     async Task Send(string action)
     {
         try { await model.Send(action); }
         catch (Exception ex)
         {
-            MessageBox.Show(ex is System.IO.InvalidDataException ? ex.Message :
-                "操作未完成。请检查本地目录及课程文件格式。\n" + ex.GetType().Name, "KeySense");
+            if (action == "专项")
+            {
+                string aiDir = System.IO.Path.Combine(Trainer.DirectoryPath, "AI");
+                string body = ex is System.IO.InvalidDataException
+                    ? ex.Message
+                    : $"导入专项课程失败。\n\n目录：{aiDir}\n错误：{ex.GetType().Name}";
+                ShowDialog("无法导入专项课程", body, "打开 AI 目录", () =>
+                {
+                    System.IO.Directory.CreateDirectory(aiDir);
+                    Process.Start(new ProcessStartInfo(aiDir) { UseShellExecute = true });
+                    return Task.CompletedTask;
+                }, "关闭");
+            }
+            else
+            {
+                MessageBox.Show(ex is System.IO.InvalidDataException ? ex.Message :
+                    "操作未完成。请检查本地目录及课程文件格式。\n" + ex.GetType().Name, "KeySense");
+            }
             model.Refresh();
         }
     }
 
     async void OnText(object sender, TextCompositionEventArgs e)
     {
-        if (Overlay.IsVisible || ReportOverlay.IsVisible || UpdateOverlay.IsVisible || Welcome.IsVisible || e.Text.Length == 0) return;
+        if (DialogOverlay.IsVisible || Overlay.IsVisible || ReportOverlay.IsVisible || UpdateOverlay.IsVisible || Welcome.IsVisible || e.Text.Length == 0) return;
         e.Handled = true;
         if (e.Text.Length != 1 || e.Text[0] is < ' ' or > '~')
         {
@@ -135,6 +168,11 @@ public partial class MainWindow : Window
             return;
         }
         if (Welcome.IsVisible) return;
+        if (DialogOverlay.IsVisible)
+        {
+            if (e.Key == Key.Escape) { CloseDialog(); e.Handled = true; }
+            return;
+        }
         if (UpdateOverlay.IsVisible)
         {
             if (e.Key == Key.Escape) { CloseUpdateOverlay(); e.Handled = true; }
@@ -250,6 +288,40 @@ public partial class MainWindow : Window
             case "Folder":
                 Process.Start(new ProcessStartInfo(Trainer.DirectoryPath) { UseShellExecute = true }); return;
             case "Close": Overlay.Visibility = Visibility.Collapsed; return;
+            case "DialogPrimary":
+                var callback = pendingDialogAction;
+                CloseDialog();
+                if (callback != null) await callback();
+                return;
+            case "DialogCancel":
+                CloseDialog();
+                return;
+            case "Back":
+                if (model.State.Live?.Course is { } backCourse && backCourse.Allowed.Length > 6)
+                {
+                    char removed = char.ToUpperInvariant(backCourse.Order[backCourse.Allowed.Length - 1]);
+                    string testNote = Trainer.IsTest ? "\n（当前为测试模式，不影响正式进度）" : "\n历史记录会保留，但当前本课会重新开始。";
+                    ShowDialog("回退一键", $"确定将开放范围从 {backCourse.Allowed.Length}/26 回退至 {backCourse.Allowed.Length - 1}/26，暂时收起字母 {removed} 吗？{testNote}",
+                        "确认回退", () => Send("Back"));
+                }
+                return;
+            case "Advance":
+                if (model.State.Live?.Course is { } advCourse && advCourse.Allowed.Length < 26)
+                {
+                    char added = char.ToUpperInvariant(advCourse.Order[advCourse.Allowed.Length]);
+                    string testNote = Trainer.IsTest ? "\n（当前为测试模式，不影响正式进度）" : "\n当前本课会重新开始。";
+                    ShowDialog("解锁下一键", $"确定提前解锁字母 {added}，将开放范围从 {advCourse.Allowed.Length}/26 调整为 {advCourse.Allowed.Length + 1}/26 吗？{testNote}",
+                        "确认解锁", () => Send("Advance"));
+                }
+                return;
+            case "Unlock":
+                if (Trainer.NextKeys.Length > 0)
+                {
+                    string testNote = Trainer.IsTest ? "\n（当前为测试模式，不影响正式进度）" : "";
+                    ShowDialog("解锁下一组指法键", $"确定解锁新键组 {Trainer.NextKeys} 吗？新键将在下一轮指法练习中加入。{testNote}",
+                        "确认解锁", () => Send("Unlock"));
+                }
+                return;
             case "Export":
                 await Send(action); ReportStatus.Text = Trainer.Notice; return;
             default: await Send(action); return;
@@ -443,9 +515,10 @@ public partial class MainWindow : Window
     {
         if (s.Live is { } live) StreamMetrics(live);
         Speed.Text = s.Wpm.ToString("0");
-        bool running = s.Live != null && s.Result == null;
-        Accuracy.Text = running && s.Live!.AccuracySamples == 0 ? "—" : s.Accuracy.ToString("0.0%");
-        AccuracyLabel.Text = running ? $"首击 {s.Live!.AccuracyHits}/{s.Live.AccuracySamples}" : "首击准确率";
+        int samples = s.Result != null ? s.Result.Total : (s.Live?.AccuracySamples ?? s.AccuracySamples);
+        int hits = s.Result != null ? s.Result.Correct : (s.Live?.AccuracyHits ?? s.AccuracyHits);
+        Accuracy.Text = samples == 0 ? "—" : s.Accuracy.ToString("0.0%");
+        AccuracyLabel.Text = s.Result == null ? $"首击 {hits}/{samples}" : "首击准确率";
         Duration.Text = $"{s.ActiveMs / 60000:00}:{s.ActiveMs / 1000 % 60:00}";
     }
 
@@ -455,6 +528,7 @@ public partial class MainWindow : Window
         var lesson = s.Lesson;
         Metrics(s);
         Welcome.Visibility = Show(Trainer.NeedsStart);
+        TestBanner.Visibility = Show(Trainer.IsTest);
         Trial.Content = Trainer.IsTest ? "退出测试" : "测试模式";
         Trial.Foreground = Trainer.IsTest ? theme.Accent : theme.Secondary;
         TrialStart.Content = Trainer.IsTest ? "退出测试 · 当前不记录" : "测试模式 · 不记录";
@@ -482,6 +556,7 @@ public partial class MainWindow : Window
         PauseUnlock.Content = unlockText;
         PauseUnlock.IsEnabled = Trainer.NextKeys.Length > 0;
         Notice.Text = Trainer.Saving ? "正在保存…" : Trainer.Notice != "" ? Trainer.Notice :
+            Trainer.IsTest ? "测试模式  ·  不写入训练记录、目标或解锁进度" :
             "F 和 J 是基准键  ·  敲对变绿前进，敲错标红提示";
         string[] words = lesson.Text.Split(' ');
         Count.Text = $"{s.Index + 1:00} / {words.Length:00}";
@@ -648,12 +723,16 @@ public partial class MainWindow : Window
             var preview = Environment.GetEnvironmentVariable("KEYSENSE_PREVIEW");
             if (preview != null) Capture(preview + ".welcome.png");
             await Send("Test");
+            if (TestBanner.Visibility != Visibility.Visible) throw new InvalidOperationException();
+            await Send("指法");
+            if (TestBanner.Visibility != Visibility.Visible || Accuracy.Text != "—") throw new InvalidOperationException();
+            await Send("渐进");
             await Send("Start:14");
             await Send("Advance");
             await Send("Back");
             if (!Trainer.IsTest || model.State.Lesson.Stage != 14) throw new InvalidOperationException();
             await Send("Test");
-            if (!Trainer.NeedsStart || Trainer.History.Count > 0) throw new InvalidOperationException();
+            if (TestBanner.Visibility != Visibility.Collapsed || !Trainer.NeedsStart || Trainer.History.Count > 0) throw new InvalidOperationException();
             await Send("Start:6");
             if (model.State.Live?.Course?.Allowed != "eniarl") throw new InvalidOperationException();
             if (preview != null)
@@ -706,7 +785,7 @@ public partial class MainWindow : Window
             if (model.State.Result != null || model.State.Live?.TodayLessons != 1)
                 throw new InvalidOperationException();
             await Send("指法");
-            foreach (char c in model.State.Lesson.Text.Replace(" ", ""))
+            foreach (char c in model.State.Lesson.Text)
             {
                 var composition = new TextComposition(InputManager.Current, this, c.ToString());
                 RaiseEvent(new TextCompositionEventArgs(InputManager.Current.PrimaryKeyboardDevice, composition)
