@@ -741,7 +741,7 @@
       <TextBlock Name="ReportModalStatus" FontSize="12"
                  Foreground="{DynamicResource SecondaryBrush}" Margin="2,0,0,10"/>
       <WrapPanel>
-       <Button Style="{StaticResource PrimaryButton}" Tag="CopyReport" Content="一键复制报告"/>
+       <Button Name="ReportCopy" IsEnabled="False" Style="{StaticResource PrimaryButton}" Tag="CopyReport" Content="一键复制报告"/>
        <Button Style="{StaticResource ActionGhost}" Tag="Folder" Content="打开数据目录"/>
       </WrapPanel>
      </StackPanel>

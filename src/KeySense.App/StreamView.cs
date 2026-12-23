@@ -328,6 +328,7 @@ public partial class MainWindow
                 SummaryFocusDelta.Text = $"重点键 {sum.FocusKey.ToUpperInvariant()}  {sum.FocusHeatBefore}% → {sum.FocusHeatAfter}% ({(hd >= 0 ? "+" : "")}{hd}%)";
                 SummaryDailyLessons.Text = Trainer.IsTest
                     ? "测试模式 · 未计入"
+                    : !s.Result.CountsAsLesson() ? "完成不足 80% · 未计入今日目标"
                     : $"今日 {sum.TodayLessons} / {sum.DailyGoalLessons} 课";
                 bool hasBadge = sum.Announcement != "" || sum.NextFocus != sum.FocusKey;
                 SummaryBadge.Visibility = Show(hasBadge);

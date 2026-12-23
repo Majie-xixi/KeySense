@@ -52,6 +52,8 @@ public partial class MainWindow : Window
     bool updating;
     int reportDays = 7;
     string lastReportMarkdown = "";
+    readonly SemaphoreSlim reportGate = new(1, 1);
+    int reportRequest;
     Func<Task>? pendingDialogAction;
 
     public MainWindow(PracticeModel vm, IUpdater updater)
@@ -338,11 +340,18 @@ public partial class MainWindow : Window
             btn.Foreground = active ? theme.Accent : theme.Secondary;
             btn.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
         }
+        int request = ++reportRequest;
+        ReportCopy.IsEnabled = false;
+        lastReportMarkdown = ReportPreview.Text = "";
         ReportModalStatus.Foreground = theme.Secondary;
         ReportModalStatus.Text = "正在生成报告…";
+        await reportGate.WaitAsync();
         try
         {
+            if (request != reportRequest) return;
             string md = await Trainer.ExportReport(days);
+            if (request != reportRequest) return;
+            ReportCopy.IsEnabled = true;
             lastReportMarkdown = md;
             ReportPreview.Text = md;
             string label = days <= 1 ? "今天" : $"最近 {days} 天";
@@ -350,9 +359,11 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            if (request != reportRequest) return;
             ReportModalStatus.Foreground = theme.Error;
             ReportModalStatus.Text = ex.Message;
         }
+        finally { reportGate.Release(); }
     }
 
     async Task ChangeDataDirectoryAsync()
@@ -799,6 +810,9 @@ public partial class MainWindow : Window
             await Send("Export");
             if (model.State.Lesson.Mode != "英文" || !System.IO.File.Exists(System.IO.Path.Combine(Trainer.DirectoryPath, "Reports", "weekly.md")))
                 throw new InvalidOperationException();
+            await Task.WhenAll(LoadReportAsync(1), LoadReportAsync(7), LoadReportAsync(30));
+            if (!ReportCopy.IsEnabled || !ReportPreview.Text.StartsWith("# KeySense · 最近 30 天")
+                || lastReportMarkdown != ReportPreview.Text) throw new InvalidOperationException();
             Application.Current.Shutdown(0);
         }
         catch { Application.Current.Shutdown(2); }

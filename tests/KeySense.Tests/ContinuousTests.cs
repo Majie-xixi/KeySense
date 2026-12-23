@@ -15,6 +15,32 @@ public class ContinuousTests
         return t;
     }
 
+    [Theory]
+    [InlineData(5,1)]
+    [InlineData(6,0)]
+    [InlineData(25,0)]
+    public async Task GoalCountsOnlyEightyPercentCompleted(int skipped,int expected)
+    {
+        var t=Start(false);
+        for(int i=0;i<skipped;i++) await t.Dispatch("Skip");
+        foreach(char c in string.Join(" ",t.Read().Lesson.Text.Split(' ').Skip(skipped)))
+            await t.Dispatch(c.ToString());
+        Assert.Equal(expected,t.Read().Live!.Summary!.TodayLessons);
+        Assert.Equal(expected,Start(false).Read().Live!.TodayLessons);
+        Assert.Single(t.History);
+    }
+
+    [Fact] public async Task EndlessChunksNeverBecomeLessons()
+    {
+        var t=Start();
+        foreach(char c in t.Read().Lesson.Text+" ") await t.Dispatch(c.ToString());
+        await t.Dispatch(t.Read().Word[0].ToString());
+        await t.Dispatch("Endless");
+        Assert.Equal(2,t.History.Count);
+        Assert.Equal(0,t.Read().Live!.TodayLessons);
+        Assert.Equal(0,Start(false).Read().Live!.TodayLessons);
+    }
+
     [Fact] public async Task Seamless()
     {
         var t=Start();

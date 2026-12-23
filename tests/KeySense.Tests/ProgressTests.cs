@@ -209,6 +209,18 @@ public sealed class ProgressTests
         Assert.Throws<InvalidDataException>(()=>DataLocation.ValidateTarget(current,current));
     }
 
+    [Fact] public void MissingCustomDatabaseCannotSilentlyStartFresh()
+    {
+        Directory.CreateDirectory(root);
+        var pointer=Path.Combine(root,"pointer.txt");
+        Assert.Equal(root,DataLocation.ResolveRoot(root,pointer));
+        foreach(var value in new[]{Path.Combine(root,"offline"),"", "relative"})
+        {
+            File.WriteAllText(pointer,value);
+            Assert.ThrowsAny<IOException>(()=>DataLocation.ResolveRoot(root,pointer));
+        }
+    }
+
     [Fact] public void DataLocationMigratesDatabaseAndResolvesPointer()
     {
         string src=Path.Combine(root,"src-data");

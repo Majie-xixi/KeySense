@@ -49,12 +49,12 @@ internal sealed class Continuous
         {
             var day=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(r.Date,clock.LocalTimeZone).DateTime);
             daily[day]=daily.GetValueOrDefault(day)+r.ActiveMs;
-            if(!r.Interrupted && r.InputModel==InteractionModels.CharBlock && r.Mode is "渐进" or "连续" && day==Today)
+            if(day==Today && r.CountsAsLesson())
                 todayLessons++;
         }
         if(level!=null) course=new(level,history,settings,random);
         var prior=history.Where(x=>x.Mode==(course==null?"连续":"渐进") && x.InputModel==InteractionModels.CharBlock).ToList();
-        prevRound=prior.FirstOrDefault(r=>!r.Interrupted);
+        prevRound=prior.FirstOrDefault(r=>r.CountsAsLesson());
         previousBest=prior.Select(r=>r.BestStreak).DefaultIfEmpty().Max();
         groups=prior.Count;
         foreach(var r in prior.Take(32).Reverse())
@@ -221,7 +221,7 @@ internal sealed class Continuous
         if(after.Result is not {} row) return null;
 
         bool empty=stop && row.Total==0 && row.Interrupted;
-        var record=row with { Score=points-banked,BestStreak=segmentBest };
+        var record=row with { Score=points-banked,BestStreak=segmentBest,LessonSize=endless?0:lessonWords };
         if(stop)
         {
             var summary=endless
@@ -232,7 +232,6 @@ internal sealed class Continuous
             if(!empty)
             {
                 daily[Today]=daily.GetValueOrDefault(Today)+row.ActiveMs;
-                if(endless) todayLessons++;
             }
             var final=Read();
             ended=final with {Result=summary,ActiveMs=summary.ActiveMs,Accuracy=summary.Accuracy,Wpm=summary.Wpm,
@@ -243,7 +242,7 @@ internal sealed class Continuous
         if(!endless)
         {
             daily[Today]=daily.GetValueOrDefault(Today)+row.ActiveMs;
-            todayLessons++;
+            if(record.CountsAsLesson()) todayLessons++;
             char focusChar=initialFocus.Length>0?initialFocus[0]:'a';
             int heatAfter=focusChar is >='a' and <='z'?(course?.Heat??heat)[focusChar-'a']:0;
             string announcement="";

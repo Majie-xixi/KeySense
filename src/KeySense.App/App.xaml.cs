@@ -12,8 +12,26 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        var root=DataLocation.ResolveRoot();
+        string root;
         if(e.Args.Contains("--smoke")) root=Path.Combine(Path.GetTempPath(),"ks-demo-"+Guid.NewGuid());
+        else
+        {
+            while(true)
+            {
+                try { root=DataLocation.ResolveRoot(); break; }
+                catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    var choice=MessageBox.Show("无法打开指定的训练库。为避免记录分散，已停止写入。\n\n是  ·  重新连接磁盘后重试\n否  ·  选择已有数据目录\n取消  ·  退出",
+                        "KeySense",MessageBoxButton.YesNoCancel,MessageBoxImage.Warning);
+                    if(choice==MessageBoxResult.Cancel) { Shutdown(); return; }
+                    if(choice!=MessageBoxResult.No) continue;
+                    var dialog=new Microsoft.Win32.OpenFolderDialog {Title="选择包含 Database 的 KeySense 数据目录"};
+                    if(dialog.ShowDialog()!=true) continue;
+                    try { DataLocation.SelectExisting(dialog.FolderName,appDir:AppContext.BaseDirectory); }
+                    catch(Exception error) { MessageBox.Show(error.Message,"无法切换训练库"); }
+                }
+            }
+        }
         try
         {
             var version=typeof(App).Assembly.GetName().Version?.ToString(3)??"0.0.0";

@@ -30,24 +30,16 @@ public static class DataLocation
     {
         string fallback = defaultRoot ?? DefaultRoot;
         string pointer = pointerFile ?? DefaultPointerFile;
-        try
-        {
-            if (File.Exists(pointer))
-            {
-                string raw = File.ReadAllText(pointer).Trim();
-                if (!string.IsNullOrWhiteSpace(raw) && Path.IsPathRooted(raw))
-                {
-                    string full = Path.GetFullPath(raw);
-                    string? driveRoot = Path.GetPathRoot(full);
-                    if (!string.IsNullOrEmpty(driveRoot) && Directory.Exists(driveRoot) && !IsInsideGitRepo(full))
-                        return full;
-                }
-            }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-        }
-        return fallback;
+        string raw;
+        try { raw = File.ReadAllText(pointer).Trim(); }
+        catch (FileNotFoundException) { return fallback; }
+        catch (DirectoryNotFoundException) { return fallback; }
+        if (!Path.IsPathFullyQualified(raw))
+            throw new IOException("数据目录配置无效。");
+        string full = Path.GetFullPath(raw);
+        if (IsInsideGitRepo(full) || !HasExistingDatabase(full))
+            throw new IOException("无法访问已配置的训练库，或该目录位于 Git 仓库内。");
+        return full;
     }
 
     static string NormalizeDir(string path) =>
@@ -134,6 +126,24 @@ public static class DataLocation
             }
         }
 
+        SelectExisting(dstRoot, pointerFile, appDir);
+    }
+
+    public static void SelectExisting(string path, string? pointerFile = null, string? appDir = null)
+    {
+        var dstRoot = Path.GetFullPath(path);
+        if (!HasExistingDatabase(dstRoot) || IsInsideGitRepo(dstRoot) ||
+            (appDir != null && Overlaps(dstRoot, appDir)))
+            throw new IOException("请在安装目录和 Git 仓库之外选择已有的 KeySense 数据目录。");
+        using (var check = new SqliteConnection(new SqliteConnectionStringBuilder {
+            DataSource = Path.Combine(dstRoot, "Database", "keysense.db"),
+            Pooling = false, Mode = SqliteOpenMode.ReadWrite }.ToString()))
+        {
+            check.Open();
+            using var query = check.CreateCommand();
+            query.CommandText = "SELECT payload FROM rounds LIMIT 0";
+            query.ExecuteNonQuery();
+        }
         string pointer = pointerFile ?? DefaultPointerFile;
         Directory.CreateDirectory(Path.GetDirectoryName(pointer)!);
         string temp = pointer + "." + Guid.NewGuid().ToString("N") + ".tmp";

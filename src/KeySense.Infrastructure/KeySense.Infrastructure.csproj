@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <EmbeddedResource Include="ApplyUpdate.ps1" LogicalName="ApplyUpdate.ps1" />
     <ProjectReference Include="../KeySense.Core/KeySense.Core.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="Microsoft.Extensions.Logging" />

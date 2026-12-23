@@ -10,6 +10,43 @@ public sealed class UpdaterTests
 {
     readonly string root = Path.Combine(Path.GetTempPath(), "ks-upd-" + Guid.NewGuid());
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ApplyReplacesOrRollsBackFiles(bool fail)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string src=Path.Combine(root,"staging-test","extracted"), dst=Path.Combine(root,"app");
+        Directory.CreateDirectory(src);
+        Directory.CreateDirectory(dst);
+        File.WriteAllText(Path.Combine(dst,"a.dll"),"old");
+        File.WriteAllText(Path.Combine(src,"a.dll"),"new");
+        File.WriteAllText(Path.Combine(src,"b.dll"),"added");
+        File.WriteAllText(Path.Combine(src,"c.dll"),"last");
+        if(fail) Directory.CreateDirectory(Path.Combine(dst,"c.dll"));
+        var script=Path.Combine(root,"apply.ps1");
+        using var reader=new StreamReader(typeof(GitHubUpdater).Assembly.GetManifestResourceStream("ApplyUpdate.ps1")!);
+        File.WriteAllText(script,"""
+            $ErrorActionPreference='Stop'
+            $targetPid=2147483647
+            $self=$PSCommandPath
+            $dst=Join-Path $PSScriptRoot 'app'
+            $cleanup=Join-Path $PSScriptRoot 'staging-test'
+            $src=Join-Path $cleanup 'extracted'
+            function Start-Process { }
+            """+Environment.NewLine+reader.ReadToEnd(),Encoding.UTF8);
+        using var process=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo {
+            FileName="powershell.exe",UseShellExecute=false,CreateNoWindow=true,
+            ArgumentList={"-NoProfile","-ExecutionPolicy","Bypass","-File",script}
+        })!;
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(45));
+        Assert.Equal(fail?1:0,process.ExitCode);
+        Assert.Equal(fail?"old":"new",File.ReadAllText(Path.Combine(dst,"a.dll")));
+        Assert.Equal(!fail,File.Exists(Path.Combine(dst,"b.dll")));
+        Assert.Equal(fail,Directory.Exists(src));
+        Assert.Contains(fail?"Rollback complete: True":"Installed",File.ReadAllText(Path.Combine(root,"update.log")));
+    }
+
     [Fact]
     public void VersionComparisonHandlesSemverAndCommitMetadata()
     {
@@ -127,6 +164,46 @@ public sealed class UpdaterTests
         Assert.Throws<InvalidDataException>(() => GitHubUpdater.ExtractSafely(zipPath, Path.Combine(root, "out")));
     }
 
+    [Theory]
+    [InlineData(403, false, "拒绝")]
+    [InlineData(403, true, "限流")]
+    [InlineData(429, true, "限流")]
+    public async Task RepeatedChecksRespectCooldown(int status,bool limited,string reason)
+    {
+        int calls=0;
+        var handler=new FakeHandler(_=>{
+            calls++;
+            var response=new HttpResponseMessage((HttpStatusCode)status);
+            if(limited) response.Headers.Add("Retry-After","120");
+            return response;
+        });
+        var updater=new GitHubUpdater(root,"0.6.2",httpClient:new HttpClient(handler));
+        var result=await updater.CheckAsync();
+        Assert.Contains(reason,result.Message);
+        Assert.Contains("重试",result.Message);
+        Assert.Equal(result,await updater.CheckAsync());
+        Assert.Equal(1,calls);
+    }
+
+    [Fact]
+    public async Task ConcurrentChecksUseOneRequestAndShowResetTime()
+    {
+        var reset=DateTimeOffset.UtcNow.AddMinutes(12);
+        int calls=0;
+        var handler=new FakeHandler(_=>{
+            calls++;
+            var response=new HttpResponseMessage(HttpStatusCode.Forbidden);
+            response.Headers.Add("X-RateLimit-Remaining","0");
+            response.Headers.Add("X-RateLimit-Reset",reset.ToUnixTimeSeconds().ToString());
+            return response;
+        });
+        var updater=new GitHubUpdater(root,"0.6.2",httpClient:new HttpClient(handler));
+        var results=await Task.WhenAll(Enumerable.Range(0,8).Select(_=>Task.Run(()=>updater.CheckAsync())));
+        Assert.Single(results.Distinct());
+        Assert.Contains(reset.ToLocalTime().ToString("MM-dd HH:mm:ss"),results[0].Message);
+        Assert.Equal(1,calls);
+    }
+
     [Fact]
     public async Task NotFoundReturnsFriendlyMessage()
     {
@@ -134,7 +211,7 @@ public sealed class UpdaterTests
         var updater = new GitHubUpdater(root, "0.5.0", httpClient: new HttpClient(handler));
         var result = await updater.CheckAsync();
         Assert.False(result.HasUpdate);
-        Assert.Contains("尚未发布", result.Message);
+        Assert.Contains("发布页", result.Message);
     }
 
     sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler

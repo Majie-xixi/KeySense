@@ -192,7 +192,24 @@ public sealed partial class GitHubUpdater : IUpdater
         throw new InvalidDataException("更新包中未找到 KeySense.App.exe");
     }
 
+    readonly SemaphoreSlim checkGate = new(1, 1);
+    UpdateCheckResult? cached;
+    DateTimeOffset nextCheck;
+
     public async Task<UpdateCheckResult> CheckAsync(CancellationToken ct = default)
+    {
+        await checkGate.WaitAsync(ct);
+        try
+        {
+            if (cached != null && DateTimeOffset.UtcNow < nextCheck) return cached;
+            cached = null;
+            nextCheck = DateTimeOffset.UtcNow.AddMinutes(1);
+            return cached = await FetchReleaseAsync(ct);
+        }
+        finally { checkGate.Release(); }
+    }
+
+    async Task<UpdateCheckResult> FetchReleaseAsync(CancellationToken ct)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(15));
@@ -200,8 +217,27 @@ public sealed partial class GitHubUpdater : IUpdater
         try
         {
             using var response = await http.GetAsync(url, cts.Token);
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+            {
+                var headers = response.Headers;
+                var now = DateTimeOffset.UtcNow;
+                bool exhausted = headers.TryGetValues("X-RateLimit-Remaining", out var left) && left.Contains("0");
+                bool limited = exhausted || headers.RetryAfter != null || (int)response.StatusCode == 429;
+                nextCheck = now.AddMinutes(1);
+                var retry = headers.RetryAfter?.Date ?? now + headers.RetryAfter?.Delta;
+                if (retry > nextCheck) nextCheck = retry.Value;
+                if (exhausted && headers.TryGetValues("X-RateLimit-Reset", out var values) &&
+                    long.TryParse(values.FirstOrDefault(), out long epoch) && epoch is > 0 and <= 253402300799)
+                {
+                    var reset = DateTimeOffset.FromUnixTimeSeconds(epoch);
+                    if (reset > nextCheck) nextCheck = reset;
+                }
+                string reason = limited ? "GitHub 暂时限流" : "更新请求被拒绝，请检查网络或代理";
+                return new(false, CurrentVersion, null,
+                    $"{reason}（HTTP {(int)response.StatusCode}）。{nextCheck.ToLocalTime():MM-dd HH:mm:ss} 后重试，或打开发布页。");
+            }
             if (response.StatusCode == HttpStatusCode.NotFound)
-                return new(false, CurrentVersion, null, "尚未发布 GitHub 正式版本，推送 v* 标签后将自动构建");
+                return new(false, CurrentVersion, null, "未找到可访问的正式版本，请打开发布页确认。");
             if (!response.IsSuccessStatusCode)
                 throw new InvalidOperationException($"检查更新失败（HTTP {(int)response.StatusCode}）");
             string json = await response.Content.ReadAsStringAsync(cts.Token);
@@ -226,8 +262,7 @@ public sealed partial class GitHubUpdater : IUpdater
 
         string safeTag = string.Concat(release.Tag.Where(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_'));
         if (string.IsNullOrEmpty(safeTag)) safeTag = "latest";
-        string staging = Path.Combine(root, "Updates", $"staging-{safeTag}");
-        if (Directory.Exists(staging)) Directory.Delete(staging, true);
+        string staging = Path.Combine(root, "Updates", $"staging-{safeTag}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(staging);
 
         string zipPath = Path.Combine(staging, "package.zip");
@@ -296,18 +331,19 @@ public sealed partial class GitHubUpdater : IUpdater
 
         string updatesDir = Path.Combine(root, "Updates");
         Directory.CreateDirectory(updatesDir);
-        string scriptPath = Path.Combine(updatesDir, "apply-update.ps1");
+        string scriptPath = Path.Combine(updatesDir, $"apply-{Guid.NewGuid():N}.ps1");
         string fullUpdates = Path.GetFullPath(updatesDir).TrimEnd(Path.DirectorySeparatorChar);
         string fullStaging = Path.GetFullPath(stagingDir).TrimEnd(Path.DirectorySeparatorChar);
-        string cleanupRoot = fullStaging;
+        string? cleanupRoot = null;
         if (fullStaging.StartsWith(fullUpdates + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
         {
             string relative = Path.GetRelativePath(fullUpdates, fullStaging);
             string topSegment = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
-            if (!string.IsNullOrEmpty(topSegment) && topSegment != ".")
+            if (topSegment.StartsWith("staging-", StringComparison.Ordinal))
                 cleanupRoot = Path.Combine(fullUpdates, topSegment);
         }
 
+        if (cleanupRoot == null) throw new InvalidDataException("更新目录不在暂存区");
         static string PsQuote(string s) => "'" + s.Replace("'", "''") + "'";
         string script = $$"""
             $ErrorActionPreference = 'Stop'
@@ -317,30 +353,9 @@ public sealed partial class GitHubUpdater : IUpdater
             $cleanup = {{PsQuote(Path.GetFullPath(cleanupRoot))}}
             $self = {{PsQuote(Path.GetFullPath(scriptPath))}}
 
-            for ($i = 0; $i -lt 60; $i++) {
-                if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) { break }
-                Start-Sleep -Milliseconds 500
-            }
-
-            $copied = $false
-            for ($attempt = 0; $attempt -lt 5; $attempt++) {
-                try {
-                    Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force
-                    $copied = $true
-                    break
-                } catch {
-                    Start-Sleep -Milliseconds 400
-                }
-            }
-
-            $exe = Join-Path $dst 'KeySense.App.exe'
-            if ($copied -and (Test-Path $exe)) {
-                Start-Process -FilePath $exe -WorkingDirectory $dst
-            }
-
-            try { if (Test-Path $cleanup) { Remove-Item -Path $cleanup -Recurse -Force -ErrorAction SilentlyContinue } } catch {}
-            try { if (Test-Path $self) { Remove-Item -Path $self -Force -ErrorAction SilentlyContinue } } catch {}
             """;
+        using var reader = new StreamReader(typeof(GitHubUpdater).Assembly.GetManifestResourceStream("ApplyUpdate.ps1")!);
+        script += Environment.NewLine + reader.ReadToEnd();
 
         File.WriteAllText(scriptPath, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         Process.Start(new ProcessStartInfo

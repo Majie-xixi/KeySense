@@ -186,7 +186,7 @@ public sealed class Store : IStore
                 JsonSerializer.Serialize(new {r.Id,r.Date,r.Mode,r.Review,r.Stage,r.Focus,r.Total,r.Correct,
                     r.SpeedChars,r.Missing,r.Extra,r.Skips,r.ActiveMs,r.RepairMs,r.Repairs,r.Backspaces,
                     r.PauseMs,r.AbandonedMs,r.Keys.Count,r.Pairs,r.Rules,r.Interrupted,r.Version,r.Wpm,r.Accuracy,
-                    r.Score,r.BestStreak,r.AppVersion,r.InputModel,summary=Summary([r])},json)))+"\n");
+                    r.Score,r.BestStreak,r.AppVersion,r.InputModel,r.LessonSize,summary=Summary([r])},json)))+"\n");
     }
     record KeySummary(string Key,int Count,int Errors,long? MedianMs,Dictionary<string,int> Mistakes);
     static KeySummary[] Summary(IEnumerable<Round> rows)=>rows.SelectMany(r=>r.Keys)

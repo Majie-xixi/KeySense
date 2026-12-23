@@ -25,8 +25,11 @@ public record Round(Guid Id, DateTimeOffset Date, string Mode, bool Review, int 
     int Backspaces, long PauseMs, long AbandonedMs, Dictionary<string,List<Stroke>> Keys,
     Dictionary<string,int> Pairs, Settings Rules, bool Interrupted=false, int Version=1, int[]? WordIds=null,
     int Score=0, int BestStreak=0, string? AppVersion=null, CourseState? NextCourse=null,
-    string InputModel=InteractionModels.WordEdit)
+    string InputModel=InteractionModels.WordEdit, int? LessonSize=null)
 {
+    // Older records didn't distinguish endless batches from segmented lessons.
+    public bool CountsAsLesson() => !Interrupted && InputModel==InteractionModels.CharBlock &&
+        Mode is "渐进" or "连续" && (LessonSize??Rules.LessonWords)>0 && Skips*5<=(LessonSize??Rules.LessonWords);
     public double Accuracy => Total==0 ? 0 : Correct/(double)Total;
     public double Wpm => ActiveMs<=0 ? 0 : SpeedChars*12000.0/ActiveMs;
 }
