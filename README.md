@@ -1,10 +1,10 @@
 # KeySense · 键感
 
-面向 Windows x64 的离线练习工具。当前版本 [v0.6.3](CHANGELOG.md) 默认进入渐进训练，另有全键训练、标准指法、英文逐轮训练和本地专项课程。中文跟打、代码练习和自定义文章属于后续版本。
+面向 Windows x64 的离线练习工具。当前版本 [v0.7.0](CHANGELOG.md) 默认进入渐进训练，另有全键训练、标准指法、英文逐轮训练和本地专项课程。中文跟打、代码练习和自定义文章属于后续版本。
 
 ## 启动
 
-在完整发布目录中双击 KeySense.App.exe。请保留相邻的运行库。使用英文输入布局，关闭大写锁定。
+下载 `KeySense-版本号-Setup-win-x64.exe`，关闭旧版后双击安装。默认优先使用非系统固定盘，可在向导中更改。安装后从开始菜单或桌面打开 KeySense。在线升级继续使用 ZIP，无需每次重新安装。
 
 ### 渐进训练
 
@@ -40,7 +40,9 @@
 
 ## 本地配置与课程
 
-数据默认位于 `%LocalAppData%\KeySense\`。如需迁出 C 盘，可在“记录”弹窗中点击 **更改数据目录** 选择仓库及安装目录以外的任意本地文件夹（自动安全备份迁移数据库与配置并重启；指针记录于 `%LocalAppData%\KeySense\data-root.txt`）。指定库不可用时可以重新连接磁盘后重试，或选择已有训练库。“记录”中的 **AI 分析报告** 支持切换今天 / 最近 7 天 / 最近 30 天、应用内预览及一键复制给 AI。应用关闭后备份整个文件夹。SQLite 为唯一训练记录来源。修改 Config/algorithm.json 后重启生效。threshold 是解锁准确率，samples 是每个重点键最少尝试次数，idleSeconds 是自动暂停秒数。
+安装版默认在安装目录下的 `Data` 保存数据库、配置、AI 材料、日志和报告。首次安装会复制现有训练库，保留原件并切换数据位置。安装时若旧程序仍在运行，迁移推迟到首次启动。已有两个不同训练库时优先沿用当前库，不自动合并。卸载后保留数据，请单独备份，勿将安装目录加入 Git 或打包分享。
+
+便携版默认使用 `%LocalAppData%\KeySense`。各版本通过此处的 `data-root.txt` 共享数据路径。可在“记录”中更改数据目录或预览和复制 AI 报告。
 
 将以下两个 UTF-8 文件放在数据目录的 AI 子目录，再点击“导入专项”。示例只使用起始键。
 
@@ -82,7 +84,10 @@ Windows、.NET 10 SDK。首次恢复需要 NuGet。
 
 ```powershell
 dotnet test KeySense.slnx -m:1
-dotnet publish src/KeySense.App -c Release -r win-x64 --self-contained true -o "release/KeySense"
+[xml]$props = Get-Content Directory.Build.props
+$v = $props.Project.PropertyGroup.Version
+dotnet publish src/KeySense.App -c Release -r win-x64 --self-contained true -o "dist/KeySense-$v-win-x64"
+./src/Installer/Build.ps1
 ```
 
 [设计与依赖边界](docs/superpowers/specs/2026-12-23-keysense-design.md) · [首版实施计划](docs/superpowers/plans/2026-12-23-first-release.md)

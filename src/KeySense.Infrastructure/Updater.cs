@@ -328,6 +328,8 @@ public sealed partial class GitHubUpdater : IUpdater
             throw new InvalidDataException("待更新目录缺少 KeySense.App.exe");
         if (!Directory.Exists(targetDir))
             throw new DirectoryNotFoundException("当前安装目录不存在");
+        if (Directory.Exists(Path.Combine(stagingDir, "Data")) || File.Exists(Path.Combine(stagingDir, "Data")))
+            throw new InvalidDataException("更新包不能包含训练数据目录");
 
         string updatesDir = Path.Combine(root, "Updates");
         Directory.CreateDirectory(updatesDir);

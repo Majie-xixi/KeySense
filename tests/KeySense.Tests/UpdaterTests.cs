@@ -48,6 +48,16 @@ public sealed class UpdaterTests
     }
 
     [Fact]
+    public void UpdateCannotReplaceInstalledData()
+    {
+        var staging=Path.Combine(root,"Updates","staging-test");
+        Directory.CreateDirectory(Path.Combine(staging,"Data"));
+        File.WriteAllText(Path.Combine(staging,"KeySense.App.exe"),"test");
+        Assert.Throws<InvalidDataException>(()=>new GitHubUpdater(root,"0.7.0")
+            .LaunchApplyAndRestart(staging,root,Environment.ProcessId));
+    }
+
+    [Fact]
     public void VersionComparisonHandlesSemverAndCommitMetadata()
     {
         Assert.True(GitHubUpdater.IsNewer("0.4.2", "v0.5.0"));

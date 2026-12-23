@@ -45,6 +45,11 @@ jobs:
           $hash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  KeySense-$v-win-x64.zip" | Set-Content -Path "$zip.sha256" -NoNewline
 
+      - name: Build per-user Windows installer
+        shell: pwsh
+        run: |
+          ./src/Installer/Build.ps1
+
       - name: Upload GitHub Release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
@@ -53,3 +58,5 @@ jobs:
           files: |
             dist/KeySense-*.zip
             dist/KeySense-*.zip.sha256
+            dist/KeySense-*-Setup-win-x64.exe
+            dist/KeySense-*-Setup-win-x64.exe.sha256

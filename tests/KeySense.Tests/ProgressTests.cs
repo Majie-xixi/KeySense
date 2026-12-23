@@ -209,6 +209,42 @@ public sealed class ProgressTests
         Assert.Throws<InvalidDataException>(()=>DataLocation.ValidateTarget(current,current));
     }
 
+    [Fact] public void InstallerMigratesOnceAndRespectsLaterDirectoryChanges()
+    {
+        string app=Path.Combine(root,"app"), old=Path.Combine(root,"old"), custom=Path.Combine(root,"custom");
+        string pointer=Path.Combine(root,"pointer.txt"), target=Path.Combine(app,"Data");
+        Directory.CreateDirectory(app);
+        var db=new Store(old);
+        db.Save(Drill(20,false));
+        File.WriteAllText(Path.Combine(old,"AI","example.txt"),"demo");
+        DataLocation.SelectExisting(old,pointer);
+        Assert.Equal(old,DataLocation.InstalledRoot(app,root,pointer));
+        File.WriteAllText(Path.Combine(app,"KeySense.install.ini"),"");
+        Assert.Equal(target,DataLocation.InstalledRoot(app,root,pointer));
+        Assert.Equal("demo",File.ReadAllText(Path.Combine(target,"AI","example.txt")));
+        Assert.Single(new Store(target).History());
+        Assert.Single(db.History());
+        Assert.Equal(target,DataLocation.InstalledRoot(app,root,pointer));
+        DataLocation.Migrate(target,custom,pointerFile:pointer,appDir:app);
+        Assert.Equal(custom,DataLocation.InstalledRoot(app,root,pointer));
+        Assert.Single(new Store(custom).History());
+    }
+
+    [Fact] public void FreshInstallKeepsDataOnReinstallAndRejectsGit()
+    {
+        string app=Path.Combine(root,"app"), old=Path.Combine(root,"old");
+        string pointer=Path.Combine(old,"pointer.txt"), target=Path.Combine(app,"Data");
+        Directory.CreateDirectory(app);
+        File.WriteAllText(Path.Combine(app,"KeySense.install.ini"),"");
+        Assert.Equal(target,DataLocation.InstalledRoot(app,old,pointer));
+        new Store(target).Save(Drill(20,false));
+        File.Delete(pointer);
+        Assert.Equal(target,DataLocation.InstalledRoot(app,old,pointer));
+        Assert.Single(new Store(target).History());
+        Directory.CreateDirectory(Path.Combine(app,".git"));
+        Assert.Throws<IOException>(()=>DataLocation.InstalledRoot(app,old,pointer));
+    }
+
     [Fact] public void MissingCustomDatabaseCannotSilentlyStartFresh()
     {
         Directory.CreateDirectory(root);
