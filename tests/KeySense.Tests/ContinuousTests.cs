@@ -1,0 +1,143 @@
+using Xunit;
+using KeySense.Core;
+using KeySense.Engine;
+using KeySense.Infrastructure;
+
+public class ContinuousTests
+{
+    readonly string root=Path.Combine(Path.GetTempPath(),"ks-"+Guid.NewGuid());
+    readonly Clock clock=new();
+    Trainer Start()=>new(new Store(root),clock,new Random(42));
+
+    [Fact] public async Task Seamless()
+    {
+        var t=Start();
+        var first=t.Read().Lesson;
+        Assert.Equal("连续",first.Mode);
+        Assert.Equal("i",first.Focus);
+        Assert.Contains("i",first.Text);
+        foreach(char c in first.Text) {clock.Ms+=200;await t.Dispatch(c.ToString());}
+        var before=t.Read();
+        var saving=t.Dispatch(" ");
+        Assert.Null(t.Read().Result);
+        Assert.NotEqual(first.Text,t.Read().Lesson.Text);
+        string key=t.Read().Word[0].ToString();
+        clock.Ms+=200;
+        await t.Dispatch(key);
+        Assert.Equal(key,t.Read().Typed);
+        Assert.True(t.Read().Live!.Score>before.Live!.Score);
+        Assert.True(t.Read().Live!.Streak>before.Live.Streak);
+        Assert.True(t.Read().ActiveMs>before.ActiveMs);
+        Assert.True(t.Read().Wpm>0);
+        await saving;
+        await t.Dispatch("End");
+        var done=t.Read();
+        Assert.NotNull(done.Result);
+        Assert.Equal(2,new Store(root).History().Count);
+        Assert.Equal(done.Live!.Score,new Store(root).History().Sum(x=>x.Score));
+        Assert.Equal(done.Live.TodayMs,Start().Read().Live!.TodayMs);
+    }
+    [Fact] public async Task NoFarming()
+    {
+        var t=Start();
+        string k=t.Read().Word[0].ToString();
+        await t.Dispatch(k);
+        var points=t.Read().Live!.Score;
+        Assert.True(points>0);
+        await t.Dispatch("\b");
+        await t.Dispatch(k);
+        Assert.Equal(points,t.Read().Live!.Score);
+        await t.Dispatch("#");
+        Assert.Equal(0,t.Read().Live!.Streak);
+        await t.Dispatch("Pause");
+        clock.Ms+=50000;
+        await t.Dispatch("Resume");
+        Assert.Equal(0,t.Read().ActiveMs);
+        await t.Dispatch("End");
+        Assert.NotNull(t.Read().Result);
+    }
+    [Fact] public async Task StopAtBoundary()
+    {
+        var t=Start();
+        foreach(char c in t.Read().Lesson.Text+" ") await t.Dispatch(c.ToString());
+        await t.Dispatch("End");
+        Assert.NotNull(t.Read().Result);
+        Assert.Single(t.History);
+        await t.Dispatch("Next");
+        Assert.Null(t.Read().Result);
+        Assert.Equal(0,t.Read().Live!.Score);
+    }
+
+    [Fact] public async Task BlockedDiskDoesNotEatKeys()
+    {
+        var store=new TestStore();
+        var t=new Trainer(store,clock,new Random(13));
+        var first=t.Read().Lesson;
+        foreach(char c in first.Text) await t.Dispatch(c.ToString());
+        var write=t.Dispatch(" ");
+        try
+        {
+            Assert.False(write.IsCompleted);
+            Assert.False(t.Saving);
+            string word=t.Read().Word;
+            foreach(char c in word) await t.Dispatch(c.ToString());
+            Assert.Equal(word,t.Read().Typed);
+        }
+        finally {store.Gate.Set();}
+        await write;
+        await t.Dispatch("End");
+        Assert.Equal(2,store.Rows.Count);
+    }
+
+    [Fact] public async Task RetryAndNoDuplicates()
+    {
+        var store=new TestStore{Fail=true};
+        store.Gate.Set();
+        var t=new Trainer(store,clock);
+        foreach(char c in t.Read().Lesson.Text+" ") await t.Dispatch(c.ToString());
+        Assert.True(t.Unsaved);
+        store.Fail=false;
+        await t.Dispatch("Retry");
+        await t.Dispatch("End");
+        Assert.Single(store.Rows);
+        Assert.False(t.Unsaved);
+    }
+
+    [Fact] public async Task RollingStatsAndTargets()
+    {
+        var t=Start();
+        await t.Dispatch("#");
+        Assert.Equal(0,t.Read().Accuracy);
+        await t.Dispatch("Skip");
+        foreach(char c in string.Join(" ",t.Read().Lesson.Text.Split(' ').Skip(1))+" ")
+        {
+            clock.Ms+=1000;
+            await t.Dispatch(c.ToString());
+        }
+        var next=t.Read();
+        Assert.Equal("a",next.Lesson.Focus);
+        Assert.Equal(1,next.Accuracy);
+        Assert.Equal(12,next.Wpm);
+        Assert.True(next.Live!.Heat['i'-'a']>0);
+        Assert.Equal(next.ActiveMs,next.Live.TodayMs);
+        Assert.True(next.Live.Streak>25);
+    }
+    sealed class TestStore : IStore
+    {
+        public readonly ManualResetEventSlim Gate=new();
+        public readonly List<Round> Rows=[];
+        public bool Fail;
+        public List<Round> History()=>[..Rows];
+        public void Save(Round round,int? stage=null)
+        {
+            if(!Gate.Wait(4000) || Fail) throw new IOException();
+            Rows.Add(round);
+        }
+        public int Stage {get;set;}
+        public Settings Settings=>new();
+        public string Root=>"";
+        public string? Warning=>null;
+        public Lesson[] Import(string allowed)=>[];
+        public void Export() {}
+    }
+}

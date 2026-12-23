@@ -11,6 +11,7 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
     int index,caret,total,right,speedChars,missing,extra,skips,repairs,backspaces,repairTo;
     bool selected,paused,submitted;
     long? last,repairStart,previousStroke;
+    internal void ContinueFrom(Session previous)=>last=previous.last;
     long elapsed,excluded,repairMs,abandoned;
     long Now=>clock.GetTimestamp();
     long Gap=>last is long t ? Math.Max(0,(long)clock.GetElapsedTime(t,Now).TotalMilliseconds) : 0;
@@ -64,7 +65,16 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
             return;
         }
         if(paused && k!="End") return;
-        if(k=="End"){ Tick(); Finish(true); return; }
+        if(k=="End")
+        {
+            Tick();
+            if(lesson.Mode=="连续" && (typed.Length>0 || errors.Count>0 || index>0))
+            {
+                Settle(false,partial:true);
+                return;
+            }
+            Finish(true); return;
+        }
         if(k=="Enter" && index!=words.Length-1) return;
         if(k.Length!=1 && k is not ("Skip" or "Enter" or "Delete" or "Left" or "Right")) return;
         if(lesson.Drill && k!="Skip" && (k.Length!=1 || k[0]<' ')) return;
@@ -167,14 +177,15 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
             additions[g.Key]=Math.Max(additions.GetValueOrDefault(g.Key),g.Count());
     }
 
-    void Settle(bool skip)
+    void Settle(bool skip,bool partial=false)
     {
-        var edits=Alignment.Compare(Goal,typed,skip && !submitted);
+        var edits=Alignment.Compare(Goal,typed,(partial || skip) && !submitted);
         if(skip && lesson.Drill && errors.ContainsKey(caret))
             edits.Add(new(caret,caret,'='));
         Record(edits);
         int surplus=additions.Values.Sum();
-        extra+=surplus; total+=Goal.Length+surplus;
+        extra+=surplus;
+        total+=(partial?edits.Where(e=>e.Kind!='+').Select(e=>e.Target).Union(errors.Keys).Count():Goal.Length)+surplus;
         missing+=errors.Values.Count(v=>v.kind=='-');
         foreach(var e in edits.Where(e=>e.Kind!='+'))
         {
@@ -191,8 +202,15 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
                 pairs[pair]=pairs.GetValueOrDefault(pair)+1;
             }
         }
+        if(partial)
+        {
+            speedChars+=edits.Count(e=>e.Kind=='=');
+            if(repairStart is long start) abandoned+=elapsed-start;
+            Finish(false);
+            return;
+        }
         if(skip) skips++;
-        else speedChars+=Goal.Length+(!lesson.Drill && index+1<words.Length?1:0);
+        else speedChars+=Goal.Length+(!lesson.Drill && (index+1<words.Length || lesson.Mode=="连续")?1:0);
         if(repairStart is long t) abandoned+=elapsed-t;
         repairStart=null;
         if(index+1==words.Length){ Finish(false); return; }
@@ -206,6 +224,7 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
         result=new(Guid.NewGuid(),clock.GetLocalNow(),lesson.Mode,lesson.Review,lesson.Stage,
             lesson.Focus,lesson.MaterialId,total,right,speedChars,missing,extra,skips,elapsed,repairMs,
             repairs,backspaces,excluded,abandoned,keys,pairs,rules,interrupted,Version:2,
-            WordIds:lesson.Mode=="英文" ? lesson.WordIds : null);
+            WordIds:lesson.Mode=="英文" ? lesson.WordIds : null,
+            AppVersion:typeof(Session).Assembly.GetName().Version?.ToString(3));
     }
 }

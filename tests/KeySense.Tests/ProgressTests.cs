@@ -71,6 +71,7 @@ public sealed class ProgressTests
         Directory.Delete(log);
         File.WriteAllText(log,"private-marker");
         var trainer=new Trainer(db,new Clock());
+        await trainer.Dispatch("指法");
         await trainer.Dispatch("f");
         await trainer.Dispatch("英文");
         Assert.Contains("日志写入失败",trainer.Notice);

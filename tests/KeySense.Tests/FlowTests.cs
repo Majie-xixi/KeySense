@@ -16,6 +16,7 @@ public class FlowTests
     {
         var root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString());
         var flow=new Trainer(new Store(root),new Clock());
+        await flow.Dispatch("指法");
         var lesson=flow.Read().Lesson;
         await flow.Dispatch("Unlock");
         Assert.Equal(lesson,flow.Read().Lesson);

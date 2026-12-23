@@ -25,53 +25,91 @@
   <Style TargetType="TextBlock" x:Key="Dim"><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
  </Window.Resources>
  <Grid Background="#11151C">
-  <Viewbox Stretch="Uniform" StretchDirection="Both" Margin="32,10">
-   <Grid Width="1024" Height="740" Background="#11151C">
+  <Viewbox Stretch="Uniform" Margin="32,10">
+   <Grid Width="1060" Height="736" Background="#11151C">
     <Grid.RowDefinitions>
-     <RowDefinition Height="80"/><RowDefinition Height="94"/><RowDefinition Height="205"/>
-     <RowDefinition Height="64"/><RowDefinition Height="235"/><RowDefinition Height="62"/>
+     <RowDefinition Height="78"/><RowDefinition Height="64"/><RowDefinition Height="100"/>
+     <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+     <RowDefinition Height="70"/><RowDefinition Height="38"/>
     </Grid.RowDefinitions>
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
      <Border Background="{StaticResource Accent}" CornerRadius="10" Width="37" Height="37">
       <Path Stroke="#18211C" StrokeThickness="3.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 11,9 L 11,28 M 26,9 L 16,19 L 26,28"/>
      </Border>
-     <TextBlock Text="KeySense" Margin="12,0,38,1" FontSize="26" FontFamily="Segoe UI" FontWeight="Bold" VerticalAlignment="Center"/>
-     <Button Name="Finger" Tag="指法" Content="标准指法"/><Button Name="English" Tag="英文" Content="英文盲打"/>
-     <Button Name="Course" Tag="专项" Content="导入专项" ToolTip="从本地 AI 目录读取计划与题库"/>
+     <TextBlock Text="KeySense" Margin="12,0,36,1" FontSize="26" FontFamily="Segoe UI" FontWeight="Bold" VerticalAlignment="Center"/>
+     <Button Name="Flow" Tag="连续" Content="连续训练"/>
+     <Button Name="Finger" Tag="指法" Content="标准指法"/><Button Name="English" Tag="英文" Content="英文逐轮"/>
+     <Button Name="Course" Tag="专项" Content="导入专项"/>
     </StackPanel>
     <Button HorizontalAlignment="Right" VerticalAlignment="Center" Content="训练记录   ↗" Tag="History"/>
-    <Grid Grid.Row="1">
-     <StackPanel VerticalAlignment="Center">
-      <TextBlock Name="TitleBlock" FontSize="23" FontWeight="Bold"/>
-      <TextBlock Name="Reason" Margin="0,7,0,0" Style="{StaticResource Dim}"/>
-     </StackPanel>
-     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-      <StackPanel Width="122"><TextBlock Text="速度  WPM" Style="{StaticResource Dim}"/><TextBlock Name="Speed" FontFamily="Consolas" FontSize="30" FontWeight="Bold"/></StackPanel>
-      <StackPanel Width="132"><TextBlock Text="首次准确率" Style="{StaticResource Dim}"/><TextBlock Name="Accuracy" FontFamily="Consolas" FontSize="30" FontWeight="Bold" Foreground="{StaticResource Accent}"/></StackPanel>
-      <StackPanel Width="96"><TextBlock Text="有效时间" Style="{StaticResource Dim}"/><TextBlock Name="Duration" FontFamily="Consolas" FontSize="30" FontWeight="Bold"/></StackPanel>
-     </StackPanel>
+    <Grid Grid.Row="1" Name="Daily">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="84"/><ColumnDefinition/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
+     <TextBlock Text="今日目标" VerticalAlignment="Center" Style="{StaticResource Dim}"/>
+     <Border Grid.Column="1" Background="#293340" Height="7" CornerRadius="4" Name="Track">
+      <Border Name="Fill" Background="{StaticResource Accent}" HorizontalAlignment="Left" CornerRadius="4"/>
+     </Border>
+     <TextBlock Name="DailyText" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center"/>
     </Grid>
-    <Border Grid.Row="2" Background="#1B212C" CornerRadius="18" Padding="30,20">
-     <Grid>
-      <StackPanel VerticalAlignment="Center" Margin="0,0,0,34">
+    <Grid Name="ClassicTitle" Grid.Row="1">
+     <StackPanel VerticalAlignment="Center">
+      <TextBlock Name="TitleBlock" FontSize="21" FontWeight="Bold"/>
+      <TextBlock Name="Reason" Margin="0,5,0,0" Style="{StaticResource Dim}"/>
+     </StackPanel>
+     <Button Name="Unlock" Tag="Unlock" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Accent}"/>
+    </Grid>
+    <StackPanel Grid.Row="2" Width="Auto" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+     <StackPanel.Resources>
+      <Style TargetType="StackPanel"><Setter Property="Width" Value="190"/></Style>
+      <Style TargetType="TextBlock"><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="FontFamily" Value="Consolas"/><Setter Property="FontSize" Value="36"/><Setter Property="FontWeight" Value="Bold"/></Style>
+     </StackPanel.Resources>
+     <StackPanel><TextBlock Name="Speed"/><TextBlock Text="速度   WPM" Style="{StaticResource Dim}" HorizontalAlignment="Center"/></StackPanel>
+     <StackPanel><TextBlock Name="Accuracy" Foreground="{StaticResource Accent}"/><TextBlock Text="准确率" Name="AccuracyLabel" Style="{StaticResource Dim}" HorizontalAlignment="Center"/></StackPanel>
+     <StackPanel Name="PointsPanel"><TextBlock Name="Points" Foreground="#90C9FF"/><TextBlock Text="得分" Style="{StaticResource Dim}" HorizontalAlignment="Center"/></StackPanel>
+     <StackPanel Name="ComboPanel"><TextBlock Name="Combo" Foreground="#FFCA83"/><TextBlock Text="连对" Style="{StaticResource Dim}" HorizontalAlignment="Center"/></StackPanel>
+     <StackPanel><TextBlock Name="Duration"/><TextBlock Text="有效时间" Style="{StaticResource Dim}" HorizontalAlignment="Center"/></StackPanel>
+    </StackPanel>
+    <StackPanel Grid.Row="3" Name="HeatPanel" Margin="0,12,0,0">
+     <UniformGrid Rows="1" Columns="26" Name="Heat" Height="54"/>
+     <TextBlock Name="FocusLabel" HorizontalAlignment="Center" Margin="0,12,0,0" Foreground="{StaticResource Accent}"/>
+    </StackPanel>
+    <Grid Grid.Row="4" Name="PracticeArea">
+     <Border Background="#1B212C" Name="Classic" CornerRadius="18" Padding="30,16" VerticalAlignment="Center" Height="192">
+      <StackPanel VerticalAlignment="Center" Margin="0,0,0,28">
        <TextBlock Name="Prompt" FontFamily="Consolas" FontSize="32" TextWrapping="Wrap" LineHeight="43" />
        <TextBlock Name="Entry" FontFamily="Consolas" FontSize="21" Margin="0,4,0,0"/>
       </StackPanel>
-      <TextBlock Name="Guide" Margin="0,0,90,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" Foreground="{StaticResource Muted}"/>
-      <TextBlock Name="Count" VerticalAlignment="Bottom" HorizontalAlignment="Right" Foreground="{StaticResource Accent}"/>
+     </Border>
+     <Grid Name="Lane" Height="86" Margin="0,0,0,34" ClipToBounds="True">
+      <Canvas>
+       <TextBlock Canvas.Left="0" Canvas.Top="10" Name="StreamText" FontFamily="Consolas" FontSize="48" TextOptions.TextFormattingMode="Ideal"/>
+       <Border Canvas.Left="287" Canvas.Top="10" Width="3" Height="56" CornerRadius="1" Background="{StaticResource Accent}"/>
+      </Canvas>
+      <Border Width="90" HorizontalAlignment="Left"><Border.Background>
+       <LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#11151C" Offset="0"/><GradientStop Color="#0011151C" Offset="1"/></LinearGradientBrush>
+      </Border.Background></Border>
+      <Border Width="90" HorizontalAlignment="Right"><Border.Background>
+       <LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#0011151C" Offset="0"/><GradientStop Color="#11151C" Offset="1"/></LinearGradientBrush>
+      </Border.Background></Border>
      </Grid>
-    </Border>
-    <StackPanel Grid.Row="3" VerticalAlignment="Center" Orientation="Horizontal">
+     <Grid Height="192" VerticalAlignment="Center" Margin="30,0">
+      <TextBlock Name="Guide" Margin="0,0,90,16" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" Foreground="{StaticResource Muted}"/>
+      <TextBlock Name="Count" Margin="0,0,0,16" VerticalAlignment="Bottom" HorizontalAlignment="Right" Foreground="{StaticResource Accent}"/>
+     </Grid>
+    </Grid>
+    <Viewbox Grid.Row="5" Name="Board" Height="168" HorizontalAlignment="Center">
+     <StackPanel Name="Keyboard"/>
+    </Viewbox>
+    <StackPanel Grid.Row="6" VerticalAlignment="Center" HorizontalAlignment="Center" Orientation="Horizontal">
      <Button Tag="Toggle" Name="Pause" Content="暂停  Esc"/>
      <Button Tag="Skip" Name="Skip" Content="跳过  Tab"/>
-     <Button Tag="Restart" Content="重练"/>
+     <Button Tag="Restart" Name="Restart" Content="重练"/>
+     <Button Tag="Keyboard" Name="KeysToggle"/>
+     <Button Tag="End" Name="EndRun" Content="结束训练"/>
      <Button Tag="Retry" Name="Retry" Content="重试保存"/>
      <Button Tag="Next" Name="Next" Content="下一轮  Enter" Background="{StaticResource Accent}" Foreground="#15211C" FontWeight="Bold"/>
     </StackPanel>
-    <Button Grid.Row="3" Name="Unlock" Tag="Unlock" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Accent}"/>
-    <StackPanel Grid.Row="4" Name="Keyboard" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-    <TextBlock Grid.Row="5" Name="Notice" VerticalAlignment="Center" Style="{StaticResource Dim}" MaxWidth="790" HorizontalAlignment="Left"/>
-    <TextBlock Grid.Row="5" Text="●   本地离线" HorizontalAlignment="Right" Foreground="{StaticResource Accent}" VerticalAlignment="Center"/>
+    <TextBlock Grid.Row="7" Name="Notice" VerticalAlignment="Center" Style="{StaticResource Dim}" MaxWidth="845" HorizontalAlignment="Left"/>
+    <TextBlock Grid.Row="7" Name="VersionLabel" HorizontalAlignment="Right" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
    </Grid>
   </Viewbox>
   <Border Name="Overlay" Visibility="Collapsed" Background="#C010141C" Padding="48">

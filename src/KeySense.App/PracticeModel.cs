@@ -11,7 +11,7 @@ public sealed partial class PracticeModel(ITrainer trainer) : ObservableObject
     public async Task Send(string action)
     {
         var task=trainer.Dispatch(action);
-        Refresh();
+        if(!task.IsCompleted) Refresh();
         await task;
         Refresh();
     }

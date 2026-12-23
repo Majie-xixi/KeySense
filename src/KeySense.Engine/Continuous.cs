@@ -1,0 +1,187 @@
+using KeySense.Core;
+
+namespace KeySense.Engine;
+
+// One uninterrupted run spans multiple durable rounds. No WPF timing or input types.
+internal sealed class Continuous
+{
+    readonly TimeProvider clock;
+    readonly Settings settings;
+    readonly Random random;
+    readonly List<Round> history;
+    readonly Queue<(long Time,bool Correct,bool Space)> recent=[];
+    readonly Queue<bool>[] mastery=Enumerable.Range(0,26).Select(_=>new Queue<bool>()).ToArray();
+    readonly HashSet<int> tried=[];
+    readonly int[] heat=new int[26];
+    readonly Dictionary<DateOnly,long> daily=[];
+    readonly int previousBest;
+    readonly List<string> past=[];
+    int points,streak,best,segmentBest,banked,words,groups;
+    bool clean=true;
+    long completedMs;
+    int total,right,speedChars,skips;
+    Session current;
+    Lesson upcoming;
+    Snapshot? ended;
+    DateOnly Today=>DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+    public bool Started {get;private set;}
+
+    public Continuous(List<Round> history,Settings settings,TimeProvider clock,Random random)
+    {
+        this.clock=clock;
+        this.settings=settings;
+        this.random=random;
+        this.history=history;
+        foreach(var r in history)
+        {
+            var day=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(r.Date,clock.LocalTimeZone).DateTime);
+            daily[day]=daily.GetValueOrDefault(day)+r.ActiveMs;
+        }
+        var prior=history.Where(x=>x.Mode=="连续").ToList();
+        previousBest=prior.Select(r=>r.BestStreak).DefaultIfEmpty().Max();
+        groups=prior.Count;
+        foreach(var r in prior.Take(32).Reverse())
+            foreach(var (key,samples) in r.Keys)
+                if(key.Length==1) foreach(var sample in samples) Observe(key[0],sample.Correct);
+        var first=Generate(groups,"");
+        current=new(first,clock,settings);
+        upcoming=Generate(groups+1,first.Text);
+    }
+
+    void Observe(char key,bool ok)
+    {
+        if(key is <'a' or >'z') return;
+        var i=key-'a';
+        var q=mastery[i];
+        q.Enqueue(ok);
+        if(q.Count>40) q.Dequeue();
+        // Confidence ramps up over the first 20 attempts. Unknown keys stay neutral.
+        heat[i]=(int)Math.Round(100.0*q.Count(b=>b)/(q.Count+Math.Max(0,20-q.Count)*.35));
+    }
+
+    Lesson Generate(int number,string previous)
+    {
+        string[] focusCycle=["i","a","i","q","i","z"];
+        var focus=focusCycle[number%focusCycle.Length];
+        var weak=Coach.Priority(history.Where(r=>r.Mode=="连续").Take(20),clock.GetLocalNow()).key;
+        if(number%3==2 && weak.Length==1 && weak[0] is >='a' and <='z') focus=weak;
+        var excluded=previous.Split(' ').ToHashSet();
+        var pool=Coach.Vocabulary.Where(w=>!excluded.Contains(w)).ToArray();
+        random.Shuffle(pool);
+        var selected=pool.Where(w=>w.Contains(focus)).Take(4).ToList();
+        // English-like onset, vowel and coda combinations, mixed with familiar words.
+        string[] onsets=["br","fl","m","n","pr","sl","st","tr","w","sh","gr","cl","dr","sp","bl"];
+        string[] endings=["nd","ll","sh","ft","st","mp","ck","nt","ng","sk"];
+        string Pick(string[] options)=>options[random.Next(options.Length)];
+        for(int i=0;i<24 && selected.Count<7;i++)
+        {
+            string word=focus switch {
+                "q"=>"qu"+"iaeo"[random.Next(4)]+Pick(endings),
+                "z"=>"z"+"aieo"[random.Next(4)]+Pick(endings),
+                "a" or "i" or "o" or "e" or "u"=>Pick(onsets)+focus+Pick(endings),
+                _=>focus+"aieo"[random.Next(4)]+Pick(endings)
+            };
+            if(!selected.Contains(word) && !excluded.Contains(word)) selected.Add(word);
+        }
+        var result=selected.Concat(pool).Distinct().Take(10).ToArray();
+        random.Shuffle(result);
+        string text=string.Join(' ',result);
+        var id=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16];
+        return new("连续",text,Focus:focus,Reason:"全键进阶",MaterialId:id);
+    }
+
+    public Snapshot Read()
+    {
+        if(ended!=null) return ended;
+        var s=current.Read();
+        long ms=completedMs+s.ActiveMs;
+        var window=recent.Where(p=>p.Time>ms-30000).ToArray();
+        int inputs=window.Count(p=>!p.Space);
+        int correct=window.Count(p=>p.Correct && !p.Space);
+        int days=0;
+        var today=Today;
+        var todayMs=daily.GetValueOrDefault(today)+s.ActiveMs;
+        for(var d=todayMs>0?today:today.AddDays(-1);daily.GetValueOrDefault(d)>0 || (d==today && todayMs>0);d=d.AddDays(-1)) days++;
+        var live=new LiveStats(points,streak,best,todayMs,settings.DailyMinutes,(int[])heat.Clone(),
+            string.Join(' ',past),upcoming.Text,words,previousBest,days);
+        return s with {Live=live,ActiveMs=ms,
+            Wpm=ms<1000?0:window.Count(p=>p.Correct)*12000d/Math.Min(30000,ms),
+            Accuracy=inputs==0?1:correct/(double)inputs};
+    }
+
+    void Hit(char key,bool ok,long time,string focus)
+    {
+        Observe(key,ok);
+        recent.Enqueue((time,ok,false));
+        if(!ok) { clean=false; streak=0; return; }
+        streak++;
+        best=Math.Max(best,streak);
+        segmentBest=Math.Max(segmentBest,streak);
+        points+=1+(key.ToString()==focus?2:0);
+        points+=streak switch {25=>10,50=>25,100=>60,_=>0};
+    }
+
+    public Round? Send(string action)
+    {
+        if(ended!=null) return null;
+        var before=current.Read();
+        bool stop=action=="End";
+        if(stop && !Started) return null;
+        if(before.Paused && action is not ("End" or "Resume")) return null;
+        if(action=="Enter") action=" ";
+        current.Send(new(action));
+        var after=current.Read();
+        var stamp=completedMs+after.ActiveMs;
+        while(recent.Count>0 && recent.Peek().Time<=stamp-30000) recent.Dequeue();
+        if(action.Length==1 && action[0]>' ' && before.Typed!=after.Typed)
+        {
+            Started=true;
+            int pos=before.Caret;
+            if(tried.Add(pos))
+            {
+                char key=pos<before.Word.Length?before.Word[pos]:action[0];
+                Hit(key,pos<before.Word.Length && key==action[0],stamp,before.Lesson.Focus);
+            }
+            else if(pos>=before.Word.Length || action[0]!=before.Word[pos]) { streak=0; clean=false; }
+        }
+        if(action==" " && after.Hint!="") { clean=false; streak=0; }
+        if(!stop && (after.Result!=null || before.Index!=after.Index))
+        {
+            Started=true;
+            if(action=="Skip"){streak=0;}
+            else
+            {
+                words++;
+                if(clean) points+=5;
+                recent.Enqueue((stamp,true,true));
+            }
+            past.Add(before.Word);
+            if(past.Count>4) past.RemoveAt(0);
+            clean=true;
+            tried.Clear();
+        }
+        if(after.Result is not {} row) return null;
+
+        bool empty=stop && row.Total==0 && row.Interrupted;
+        var record=row with { Score=points-banked,BestStreak=segmentBest };
+        if(stop)
+        {
+            var summary=record with {Total=total+row.Total,Correct=right+row.Correct,
+                SpeedChars=speedChars+row.SpeedChars,ActiveMs=completedMs+(empty?0:row.ActiveMs),
+                Skips=skips+row.Skips,Score=points,BestStreak=best,Interrupted=false};
+            var final=Read();
+            ended=final with {Result=summary,ActiveMs=summary.ActiveMs,Accuracy=summary.Accuracy,Wpm=summary.Wpm,
+                Live=final.Live! with {TodayMs=daily.GetValueOrDefault(Today)+(empty?0:row.ActiveMs)}};
+            return empty?null:record;
+        }
+        total+=row.Total;right+=row.Correct;speedChars+=row.SpeedChars;skips+=row.Skips;
+        daily[Today]=daily.GetValueOrDefault(Today)+row.ActiveMs;
+        completedMs+=row.ActiveMs;
+        banked=points;segmentBest=0;
+        var next=new Session(upcoming,clock,settings);
+        next.ContinueFrom(current);
+        current=next;
+        upcoming=Generate(++groups+1,upcoming.Text);
+        return record;
+    }
+}

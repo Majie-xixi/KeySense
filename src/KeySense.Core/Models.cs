@@ -3,23 +3,26 @@ namespace KeySense.Core;
 public record Lesson(string Mode, string Text, bool Drill=false, bool Review=false,
     string Focus="", int Stage=0, string Reason="", string MaterialId="", int[]? WordIds=null);
 public record Input(string Key);
-public record Settings(double Threshold=.95, int Samples=30, int IdleSeconds=5)
+public record Settings(double Threshold=.95, int Samples=30, int IdleSeconds=5, int DailyMinutes=20)
 {
-    public bool Valid => Threshold is >=.85 and <=1 && Samples is >=10 and <=100 && IdleSeconds is >=2 and <=120;
+    public bool Valid => Threshold is >=.85 and <=1 && Samples is >=10 and <=100 && IdleSeconds is >=2 and <=120 && DailyMinutes is >=1 and <=240;
 }
 public record Stroke(bool Correct, long? Gap, string? Mistake);
 public record Round(Guid Id, DateTimeOffset Date, string Mode, bool Review, int Stage,
     string Focus, string MaterialId, int Total, int Correct, int SpeedChars,
     int Missing, int Extra, int Skips, long ActiveMs, long RepairMs, int Repairs,
     int Backspaces, long PauseMs, long AbandonedMs, Dictionary<string,List<Stroke>> Keys,
-    Dictionary<string,int> Pairs, Settings Rules, bool Interrupted=false, int Version=1, int[]? WordIds=null)
+    Dictionary<string,int> Pairs, Settings Rules, bool Interrupted=false, int Version=1, int[]? WordIds=null,
+    int Score=0,int BestStreak=0,string? AppVersion=null)
 {
     public double Accuracy => Total==0 ? 0 : Correct/(double)Total;
     public double Wpm => ActiveMs<=0 ? 0 : SpeedChars*12000.0/ActiveMs;
 }
+public record LiveStats(int Score,int Streak,int Best,long TodayMs,int DailyMinutes,int[] Heat,
+    string Previous,string Upcoming,int Words,int PreviousBest,int Days);
 public record Snapshot(Lesson Lesson,int Index,string Word,string Typed,int Caret,bool Selected,
     bool Paused,bool Idle,string Hint,int TargetIndex,double Accuracy,double Wpm,long ActiveMs,
-    bool[] Good,Round? Result);
+    bool[] Good,Round? Result,LiveStats? Live=null);
 public interface ISession
 {
     Snapshot Read();

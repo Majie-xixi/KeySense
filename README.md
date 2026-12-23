@@ -1,10 +1,21 @@
 # KeySense · 键感
 
-面向 Windows x64 的离线练习工具。首版提供标准指法、英文盲打和本地专项课程。中文跟打、代码练习和自定义文章属于后续版本。
+面向 Windows x64 的离线练习工具。当前版本 [v0.2.0](CHANGELOG.md) 默认进入连续训练，另有标准指法、英文逐轮训练和本地专项课程。中文跟打、代码练习和自定义文章属于后续版本。
 
 ## 启动
 
 在完整发布目录中双击 KeySense.App.exe。请保留相邻的运行库。使用英文输入布局，关闭大写锁定。
+
+### 连续训练
+
+直接开放全字母表，无须重新过指法关卡。按绿色光标处的字符开始，Space 提交当前词。每 10 词在后台保存一次并自动续题。主动结束时保存当前进度并显示本次总成绩。强制退出可能丢失未写入的记录。多个版本共享数据目录，请勿同时运行。
+
+- F11 切换全屏，Esc 暂停，Tab 跳词。“显示键盘”只影响连续训练，重启保留偏好。
+- 训练时速度和击键准确率按最近 30 秒有效时间滚动，准确率按输入位置第一次击键判断。结束时使用整次训练的词级对齐成绩，漏字、多字、跳词也参与，两个数字可能不同。
+- 每个位置第一次敲对加 1 分，重点键额外加 2 分，无错词加 5 分。连续正确 25、50、100 个字符另加 10、25、60 分。错误和跳词中断连对。得分和连对跨组连续，开始新训练后重置。
+- 字母条反映连续模式最近最多 40 次尝试的正确表现，样本不足 20 次时按样本量折减。它是训练反馈，不能据此判断实际用指。每日目标默认 20 分钟，可在 Config/algorithm.json 添加或修改 dailyMinutes（1 到 240），重启生效。
+
+### 其他模式
 
 - 标准指法从 F、J 开始。按绿色高亮的键，每组六键，组间自动前进。按错时停在原位。可提前解锁下一组，下一轮生效。
 - 英文盲打开放完整字母表。按 Space 提交单词，错误会定位到首个问题。可直接覆盖、退格或用左右方向键调整。末词也能用 Enter 提交。复测排除上一轮已完成英文练习中的单词，不受指法解锁影响。旧版记录没有内置词库编号，升级后首次复测可能有重复词。
@@ -52,7 +63,8 @@ Windows、.NET 10 SDK。首次恢复需要 NuGet。
 
 ```powershell
 dotnet test KeySense.slnx -m:1
-dotnet publish src/KeySense.App -c Release -r win-x64 --self-contained true -o release/KeySense-x64
+$version = dotnet msbuild src/KeySense.App -getProperty:Version
+dotnet publish src/KeySense.App -c Release -r win-x64 --self-contained true -o "release/KeySense-$version-win-x64"
 ```
 
 [设计与依赖边界](docs/superpowers/specs/2026-12-23-keysense-design.md) · [首版实施计划](docs/superpowers/plans/2026-12-23-first-release.md)

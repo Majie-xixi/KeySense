@@ -30,6 +30,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         model=vm; DataContext=vm;
         BuildKeyboard();
+        InitializeStreamView();
         vm.PropertyChanged+=(_,_)=>Render();
         PreviewKeyDown+=OnKey;
         PreviewTextInput+=OnText;
@@ -47,7 +48,7 @@ public partial class MainWindow : Window
     {
         if(closing) return;
         e.Cancel=true;
-        if(Trainer.Saving) return;
+        if(Trainer.Saving) { closing=false; return; }
         await Send("End");
         if(Trainer.Unsaved && MessageBox.Show("本轮尚未保存，仍要退出吗？","KeySense",MessageBoxButton.YesNo)!=MessageBoxResult.Yes) return;
         closing=true;
@@ -72,6 +73,12 @@ public partial class MainWindow : Window
     }
     async void OnKey(object sender,KeyEventArgs e)
     {
+        if(e.Key==Key.F11)
+        {
+            e.Handled=true;
+            if(!e.IsRepeat) ToggleFullscreen();
+            return;
+        }
         if(Overlay.IsVisible)
         {
             if(e.Key==Key.Escape){Overlay.Visibility=Visibility.Collapsed;e.Handled=true;}
@@ -91,11 +98,14 @@ public partial class MainWindow : Window
         var action=(string)((Button)sender).Tag;
         switch(action)
         {
+            case "Keyboard": ToggleBoard(); return;
             case "History":
                 await Send("Pause");
                 Rows.Text=Trainer.History.Count==0?"还没有训练记录，完成第一轮后回来看看。":
                     string.Join("\n",Trainer.History.Select(r=>
-                    $"{r.Date:MM-dd HH:mm}     {r.Mode} · {(r.Interrupted?"中断":r.Review?"复测":"训练")}      {r.Wpm:F1} WPM      {r.Accuracy:P1}     跳过 {r.Skips}     纠错 {r.RepairMs/1000d:F1} 秒"));
+                    $"{r.Date:MM-dd HH:mm}     {r.Mode} · {(r.Interrupted?"中断":r.Review?"复测":"训练")}      {r.Wpm:F1} WPM      {r.Accuracy:P1}     跳过 {r.Skips}     纠错 {r.RepairMs/1000d:F1} 秒"+
+                    (r.Mode=="连续"?$"     +{r.Score} 分":"")+
+                    (r.AppVersion!=null?$"     v{r.AppVersion}":"")));
                 Overlay.Visibility=Visibility.Visible;
                 return;
             case "Folder":
@@ -109,6 +119,7 @@ public partial class MainWindow : Window
     static Visibility Show(bool value)=>value?Visibility.Visible:Visibility.Collapsed;
     void Metrics(Snapshot s)
     {
+        if(s.Live is {} live) StreamMetrics(live);
         Speed.Text=s.Wpm.ToString("0");
         Accuracy.Text=s.Accuracy.ToString("0.0%");
         Duration.Text=$"{s.ActiveMs/60000:00}:{s.ActiveMs/1000%60:00}";
@@ -118,7 +129,7 @@ public partial class MainWindow : Window
         var s=model.State;
         var lesson=s.Lesson;
         Metrics(s);
-        foreach(var b in new[]{Finger,English,Course})
+        foreach(var b in new[]{Flow,Finger,English,Course})
         {
             bool active=(string)b.Tag==lesson.Mode;
             b.Background=active?Lime:KeyBase;
@@ -138,7 +149,8 @@ public partial class MainWindow : Window
             "F 和 J 是基准键    ·    绿色为下一键，红色为需要修正的输入";
         string[] words=lesson.Text.Split(' ');
         Count.Text=$"{s.Index+1:00} / {words.Length:00}";
-        Prompt.Inlines.Clear(); Entry.Inlines.Clear(); Guide.ToolTip=null;
+        Prompt.Inlines.Clear(); Entry.Inlines.Clear(); Guide.ToolTip=null; Guide.Foreground=Muted;
+        if(RenderStream(s)) return;
         if(s.Result is {} r)
         {
             Prompt.Inlines.Add(new Run(r.Interrupted?"训练中止":"本轮完成"){Foreground=Lime,FontFamily=FontFamily});
@@ -238,6 +250,14 @@ public partial class MainWindow : Window
                 using var file=System.IO.File.Create(preview);
                 encoder.Save(file);
             }
+            if(model.State.Live==null || Lane.Visibility!=Visibility.Visible ||
+                Points.TranslatePoint(new Point(),this).X>=ActualWidth || Duration.TranslatePoint(new Point(),this).X>=ActualWidth)
+                throw new InvalidOperationException();
+            foreach(char c in model.State.Lesson.Text+" ") await Send(c.ToString());
+            if(model.State.Result!=null || Trainer.History.Count!=1) throw new InvalidOperationException();
+            await Send("End");
+            if(model.State.Result==null) throw new InvalidOperationException();
+            await Send("指法");
             foreach(char c in model.State.Lesson.Text.Replace(" ",""))
             {
                 var composition=new TextComposition(InputManager.Current,this,c.ToString());
@@ -247,7 +267,7 @@ public partial class MainWindow : Window
             while(Trainer.Saving) await Task.Delay(10);
             if(!Prompt.Text.Contains("本轮完成") || !Guide.Text.Contains("复测"))
                 throw new InvalidOperationException();
-            if(model.State.Result?.Accuracy!=1 || Trainer.History.Count!=1) throw new InvalidOperationException();
+            if(model.State.Result?.Accuracy!=1 || Trainer.History.Count!=2) throw new InvalidOperationException();
             await Send("英文");
             await Send("Export");
             if(model.State.Lesson.Mode!="英文" || !System.IO.File.Exists(System.IO.Path.Combine(Trainer.DirectoryPath,"Reports","weekly.md")))

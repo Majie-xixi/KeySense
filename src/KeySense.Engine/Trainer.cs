@@ -8,7 +8,10 @@ public sealed class Trainer : ITrainer
     readonly TimeProvider clock;
     readonly Random random;
     readonly List<Round> history;
-    Session session;
+    Session session=null!;
+    Continuous? stream;
+    readonly Queue<Round> pending=[];
+    Task writing=Task.CompletedTask;
     int stage;
     Lesson[] course=[];
     int cursor;
@@ -29,10 +32,46 @@ public sealed class Trainer : ITrainer
         stage=Math.Clamp(store.Stage,0,Coach.Last);
         history=store.History();
         Notice=store.Warning??"";
-        session=New(history.FirstOrDefault()?.Mode=="英文"?"英文":"指法");
+        stream=new Continuous(history,store.Settings,clock,this.random);
     }
     Session New(string mode)=>new(Coach.Make(mode,stage,history,random,clock.GetLocalNow()),clock,store.Settings);
-    public Snapshot Read()=>session.Read();
+    public Snapshot Read()=>stream?.Read()??session.Read();
+
+    // Swap lessons before any I/O. A single writer preserves round order and IDs on retry.
+    void Enqueue(Round row)
+    {
+        history.Insert(0,row);
+        pending.Enqueue(row);
+        if(writing.IsCompleted) writing=Flush();
+    }
+
+    async Task Flush()
+    {
+        while(pending.TryPeek(out var row))
+        {
+            try { await Task.Run(()=>store.Save(row)); }
+            catch(Exception)
+            {
+                Unsaved=true;
+                Notice="本地写入失败，记录已保留在内存中，请重试保存";
+                return;
+            }
+            pending.Dequeue();
+            Unsaved=false;
+            if(store.Warning!=null) Notice=store.Warning;
+        }
+    }
+
+    async Task FinishStream()
+    {
+        Saving=true;
+        try
+        {
+            if(stream!.Send("End") is {} row) Enqueue(row);
+            await writing;
+        }
+        finally {Saving=false;}
+    }
 
     public async Task Dispatch(string action)
     {
@@ -40,15 +79,39 @@ public sealed class Trainer : ITrainer
         var state=Read();
         if(Unsaved)
         {
-            if(action=="Retry") await Save(state.Result!);
+            if(action=="Retry")
+            {
+                if(stream==null) await Save(state.Result!);
+                else
+                {
+                    Saving=true;
+                    try { await (writing=Flush()); if(!Unsaved) Notice=store.Warning??"已保存"; }
+                    finally { Saving=false; }
+                }
+            }
             return;
         }
         if(action=="Export")
         {
             Saving=true;
-            try { await Task.Run(store.Export); Notice="已导出最近 7 天报告和弱点摘要"; }
+            try { await writing; if(!Unsaved){await Task.Run(store.Export); Notice="已导出最近 7 天报告和弱点摘要";} }
             finally { Saving=false; }
             return;
+        }
+        if(stream!=null)
+        {
+            if(action=="End") {await FinishStream();return;}
+            if(action=="Enter" && state.Result!=null) action="Next";
+            if(action is not ("连续" or "英文" or "指法" or "专项" or "Next" or "Restart"))
+            {
+                if(action=="Toggle") action=state.Paused?"Resume":"Pause";
+                if(stream.Send(action) is {} row)
+                {
+                    Enqueue(row);
+                    await writing;
+                }
+                return;
+            }
         }
         if(action=="Unlock")
         {
@@ -62,11 +125,17 @@ public sealed class Trainer : ITrainer
             return;
         }
         if(action=="End" && !started) return;
-        if(action is "指法" or "英文" or "专项" or "Next" or "Restart")
+        if(action is "连续" or "指法" or "英文" or "专项" or "Next" or "Restart")
         {
             Lesson[]? loaded=null;
             if(action=="专项") loaded=store.Import(Coach.Letters(stage));
-            if(started && state.Result==null)
+            if(stream!=null)
+            {
+                await FinishStream();
+                if(Unsaved) return;
+                stream=null;
+            }
+            else if(started && state.Result==null)
             {
                 session.Send(new("End"));
                 await Save(Read().Result!);
@@ -75,6 +144,12 @@ public sealed class Trainer : ITrainer
             if(loaded!=null){ course=loaded; cursor=0; }
             Progress="";
             var mode=action is "Next" or "Restart"?state.Lesson.Mode:action;
+            if(mode=="连续")
+            {
+                started=false;
+                stream=new Continuous(history,store.Settings,clock,random);
+                return;
+            }
             if(mode=="专项" && action=="Next" && ++cursor>=course.Length)
             {
                 mode="指法"; Notice=store.Warning??"专项课程完成";

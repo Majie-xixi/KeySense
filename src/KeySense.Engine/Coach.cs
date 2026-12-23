@@ -38,6 +38,7 @@ public static class Coach
     }
 
     // IDs in saved rounds refer to these offsets. Append new entries only.
+    internal static IReadOnlyList<string> Vocabulary=>Words;
     static readonly string[] Words=("plant train learn dream world light night river cloud ocean focus quiet quick " +
         "green clear bright shine smile water stone north south way dawn sky happy jump keep type home key hand " +
         "write read space power true well deep free every small fast slow brown fox over lazy dog move good " +
