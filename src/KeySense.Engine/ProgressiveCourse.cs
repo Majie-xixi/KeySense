@@ -89,7 +89,7 @@ internal sealed class ProgressiveCourse
     }
 
     // Keep this separate from Coach's persisted vocabulary offsets.
-    static readonly string[] CourseWords=Coach.Vocabulary.Concat("""
+    internal static IReadOnlyList<string> CourseWords {get;}=Coach.Vocabulary.Concat("""
         air are ear era ran nil ill inn lean line near rail rain real rear rare eel ale lane liar nine reel alien learn
         lie all nail lain lair linen rile linear inner tall tell till tent tint tilt title trail train treat neat rent
         rate tail late net ten tin tan let lit tie tea eat ate toe oat not ton too tot oil one onto tone tool loan lone

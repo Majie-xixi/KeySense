@@ -19,6 +19,40 @@ public class SessionTests
         foreach(char c in input) { time.Ms+=100; s.Send(new Input(c.ToString())); }
     }
 
+    [Fact] public void AnalysisSeparatesMistakesFromCleanTransitions()
+    {
+        var s=Start("net net net");
+        Type(s,"net nret ");
+        time.Ms+=200;
+        Type(s,"net");
+        var r=s.Read().Result!;
+        var day=r.Date.LocalDateTime.Date;
+        var stats=new TypingAnalysis([r,r with {Date=r.Date.AddDays(-1)},r with {InputModel=InteractionModels.WordEdit}],day,day.AddDays(1));
+        Assert.Equal(9,stats.Total.Attempts);
+        Assert.Equal(1,stats.Confusions["er"]);
+        Assert.Equal(2,stats.Pairs["ne"].Samples);
+        Assert.Equal(100d,stats.Pairs["ne"].Mean);
+        Assert.Equal(2,stats.Pairs["et"].Samples);
+        Assert.Equal(2/3d,stats.Keys['e'].Accuracy!.Value,5);
+        var old=new TypingAnalysis([r with {Timings=null}],day,day.AddDays(1));
+        Assert.Empty(old.Pairs);
+        Assert.Equal(1,old.Difficult["ne"]);
+    }
+
+    [Fact] public void AnalysisWeightsSamplesAndExcludesPauses()
+    {
+        var s=Start("ne ne ne");
+        Type(s,"ne n");
+        time.Ms+=200;
+        Type(s,"e n");
+        time.Ms+=10000;
+        Type(s,"e");
+        var r=s.Read().Result!;
+        Assert.Equal(new PairTiming(400,2),r.Timings!["ne"]);
+        var stats=new TypingAnalysis([r,r with {Timings=new(){["ne"]=new(500,1)}}],DateTime.MinValue,DateTime.MaxValue);
+        Assert.Equal(300d,stats.Pairs["ne"].Mean);
+    }
+
     [Fact] public void RandomMashingNeverMisalignsOrDeadlocks()
     {
         var s=Start("cat dog");

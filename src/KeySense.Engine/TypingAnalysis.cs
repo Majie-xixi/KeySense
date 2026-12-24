@@ -1,0 +1,81 @@
+using KeySense.Core;
+
+namespace KeySense.Engine;
+
+public sealed class KeyMeasure
+{
+    public int Attempts {get; private set;}
+    public int Errors {get; private set;}
+    public int Samples {get; private set;}
+    long elapsed;
+    public double? Mean => Samples==0?null:elapsed/(double)Samples;
+    public double? Accuracy => Attempts==0?null:1-Errors/(double)Attempts;
+    internal void Add(int attempts,int errors,int samples,long ms)
+    {
+        Attempts+=attempts;
+        Errors+=errors;
+        Samples+=samples;
+        elapsed+=ms;
+    }
+    internal void Include(KeyMeasure m)=>Add(m.Attempts,m.Errors,m.Samples,m.elapsed);
+}
+
+public sealed class TypingAnalysis
+{
+    public const string Letters="qwertyuiopasdfghjklzxcvbnm";
+    public const string Layout=Letters+";,./";
+    public Dictionary<char,KeyMeasure> Keys {get;}=Layout.ToDictionary(c=>c,_=>new KeyMeasure());
+    public Dictionary<string,KeyMeasure> Pairs {get;}=[];
+    public Dictionary<string,int> Confusions {get;}=[];
+    public Dictionary<string,int> Difficult {get;}=[];
+    public KeyMeasure Total {get;}=new();
+
+    public TypingAnalysis(IEnumerable<Round> rounds,DateTime from,DateTime until)
+    {
+        foreach(var r in rounds)
+        {
+            if(r.InputModel!=InteractionModels.CharBlock || r.Date.LocalDateTime<from || r.Date.LocalDateTime>=until) continue;
+            foreach(var (key,strokes) in r.Keys)
+            {
+                if(key.Length!=1 || !Keys.TryGetValue(key[0],out var m)) continue;
+                foreach(var s in strokes)
+                {
+                    bool timed=s.Correct && s.Gap>0;
+                    m.Add(1,s.Correct?0:1,timed?1:0,timed?s.Gap!.Value:0);
+                    if(!s.Correct && s.Mistake is {Length:1} wrong && Layout.Contains(wrong[0]))
+                        Confusions[key+wrong]=Confusions.GetValueOrDefault(key+wrong)+1;
+                }
+            }
+            foreach(var (pair,n) in r.Pairs)
+                if(pair.Length==2 && pair.All(Layout.Contains)) Difficult[pair]=Difficult.GetValueOrDefault(pair)+n;
+            if(r.Timings==null) continue;
+            foreach(var (pair,t) in r.Timings)
+            {
+                if(pair.Length!=2 || !pair.All(Layout.Contains) || t.Count<=0) continue;
+                if(!Pairs.TryGetValue(pair,out var m)) Pairs[pair]=m=new();
+                m.Add(0,0,t.Count,t.Milliseconds);
+            }
+        }
+        foreach(var m in Keys.Values) Total.Include(m);
+    }
+
+    public KeyMeasure Combine(IEnumerable<char> group)
+    {
+        var sum=new KeyMeasure();
+        foreach(char c in group) sum.Include(Keys[c]);
+        return sum;
+    }
+
+    public static Lesson Practice(string focus,Random random)
+    {
+        if(focus.Length is <1 or >2 || !focus.All(Layout.Contains))
+            throw new ArgumentException("请选择一个键或键对",nameof(focus));
+        var pool=ProgressiveCourse.CourseWords.Where(w=>w.Contains(focus)).ToArray();
+        random.Shuffle(pool);
+        // Rare transitions and punctuation may not occur in any dictionary word.
+        var words=pool.Length==0?Enumerable.Repeat(focus,8):
+            Enumerable.Range(0,12).Select(i=>pool[i%pool.Length]);
+        return new("专项",string.Join(' ',words),Focus:focus,Reason:"键位专项 · "+focus.ToUpperInvariant(),
+            MaterialId:"keyboard:"+focus);
+    }
+}

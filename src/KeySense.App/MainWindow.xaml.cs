@@ -250,8 +250,24 @@ public partial class MainWindow : Window
                 if (StartLevel.SelectedIndex >= 0) await Send("Start:" + (StartLevel.SelectedIndex + 6));
                 return;
             case "Keyboard": ToggleBoard(); return;
+            case "Analysis":
+                SetHistoryPage(true);
+                Overlay.Visibility = Visibility.Visible;
+                return;
+            case "RunTarget":
+                var target = layer == Layer.误触 ? selectedKeys[..1] : selectedKeys;
+                async Task BeginTarget()
+                {
+                    Overlay.Visibility = Visibility.Collapsed;
+                    await Send("Practice:" + target);
+                }
+                if (model.State.Result == null && !Trainer.NeedsStart)
+                    ShowDialog("开始键位专项", "将结束当前练习并保存已结算的进度。专项完成后按 Enter 回到原模式的下一轮。", "开始练习", BeginTarget);
+                else await BeginTarget();
+                return;
             case "History":
                 await Send("Pause");
+                SetHistoryPage(false);
                 DataDirLabel.Text = $"数据目录：{Trainer.DirectoryPath}";
                 Rows.Text = Trainer.History.Count == 0
                     ? "还没有训练记录，完成第一轮后回来看看。"
@@ -544,6 +560,8 @@ public partial class MainWindow : Window
         Trial.Foreground = Trainer.IsTest ? theme.Accent : theme.Secondary;
         TrialStart.Content = Trainer.IsTest ? "退出测试 · 当前不记录" : "测试模式 · 不记录";
         HistoryButton.IsEnabled = !Trainer.IsTest;
+        SummaryAnalysis.Visibility = Show(!Trainer.IsTest);
+        SummaryAnalysis.IsEnabled = !Trainer.Saving && !Trainer.Unsaved;
         foreach (var b in new[] { Gradual, Flow, Finger, English, Course })
         {
             bool active = (string)b.Tag == lesson.Mode;
@@ -792,6 +810,24 @@ public partial class MainWindow : Window
             if (model.State.Result == null || model.State.Live?.Summary == null || !SummaryCard.IsVisible || Trainer.History.Count != 1)
                 throw new InvalidOperationException();
             if (preview != null) Capture(preview + ".summary.png");
+            SummaryAnalysis.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!AnalysisPage.IsVisible) throw new InvalidOperationException();
+            foreach (var mode in Enum.GetValues<Layer>())
+            {
+                ((Button)Layers.Children[(int)mode]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (layer != mode || Map.Children.Count < 30) throw new InvalidOperationException();
+                if (mode == Layer.键对 && preview != null) Capture(preview + ".analysis.png");
+                if (mode == Layer.误触)
+                {
+                    if (Routes.Children.Count == 0) throw new InvalidOperationException();
+                    ((Button)Routes.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if (selectedKeys != expectedLast + wrongChar) throw new InvalidOperationException();
+                }
+            }
+            ((Button)Map.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (selectedKeys != "q") throw new InvalidOperationException();
+            SetHistoryPage(false);
+            Overlay.Visibility = Visibility.Collapsed;
             await Send("Next");
             if (model.State.Result != null || model.State.Live?.TodayLessons != 1)
                 throw new InvalidOperationException();
@@ -815,6 +851,6 @@ public partial class MainWindow : Window
                 || lastReportMarkdown != ReportPreview.Text) throw new InvalidOperationException();
             Application.Current.Shutdown(0);
         }
-        catch { Application.Current.Shutdown(2); }
+        catch (Exception ex) { Console.Error.WriteLine(ex); Application.Current.Shutdown(2); }
     }
 }

@@ -36,6 +36,7 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
     readonly Dictionary<int,long?> gaps=[];
     readonly Dictionary<string,List<Stroke>> keys=[];
     readonly Dictionary<string,int> pairs=[];
+    readonly Dictionary<string,PairTiming> timings=[];
     Round? result;
 
     public Snapshot Read()
@@ -187,6 +188,12 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
             if(!keys.ContainsKey(key)) keys[key]=[];
             long? gap=correct?gaps.GetValueOrDefault(pos):null;
             keys[key].Add(new(correct,gap,mistake));
+            if(pos>0 && gap>0 && !firstMistakes.ContainsKey(pos-1))
+            {
+                string pair=Goal.Substring(pos-1,2);
+                var prior=timings.GetValueOrDefault(pair);
+                timings[pair]=new((prior?.Milliseconds??0)+gap.Value,(prior?.Count??0)+1);
+            }
             if(pos>0 && (!correct || gap>450))
             {
                 string pair=Goal.Substring(pos-1,2);
@@ -223,6 +230,6 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
             0,backspaces,excluded,0,keys,pairs,rules,interrupted,Version:3,
             WordIds:lesson.Mode=="英文" ? lesson.WordIds : null,
             AppVersion:typeof(Session).Assembly.GetName().Version?.ToString(3),
-            InputModel:InteractionModels.CharBlock);
+            InputModel:InteractionModels.CharBlock,Timings:timings);
     }
 }

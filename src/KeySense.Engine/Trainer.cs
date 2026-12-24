@@ -15,6 +15,7 @@ public sealed class Trainer : ITrainer
     int stage;
     Lesson[] course=[];
     int cursor;
+    string? returnMode;
     public IReadOnlyList<Round> History=>history;
     public string DirectoryPath=>store.Root;
     Trainer? sandbox;
@@ -125,6 +126,12 @@ public sealed class Trainer : ITrainer
             Notice="已导出最近 7 天报告和弱点摘要";
             return;
         }
+        Lesson? practice=null;
+        if(action.StartsWith("Practice:",StringComparison.Ordinal))
+        {
+            practice=TypingAnalysis.Practice(action[9..],random);
+            action="专项";
+        }
         if(stream!=null)
         {
             if(action=="Endless")
@@ -188,7 +195,7 @@ public sealed class Trainer : ITrainer
         if(action is "渐进" or "连续" or "指法" or "英文" or "专项" or "Next" or "Restart")
         {
             Lesson[]? loaded=null;
-            if(action=="专项") loaded=store.Import(Coach.Letters(stage));
+            if(action=="专项" && practice==null) loaded=store.Import(Coach.Letters(stage));
             if(stream!=null)
             {
                 await FinishStream();
@@ -203,17 +210,28 @@ public sealed class Trainer : ITrainer
             }
             if(loaded!=null){ course=loaded; cursor=0; }
             Progress="";
+            if(practice!=null)
+            {
+                returnMode??=state.Lesson.Mode;
+                session=new(practice,clock,store.Settings);
+                started=false;
+                Notice=store.Warning??"";
+                return;
+            }
             var mode=action is "Next" or "Restart"?state.Lesson.Mode:action;
+            if(returnMode!=null && action=="Next") mode=returnMode;
+            if(action!="Restart") returnMode=null;
+            if(mode=="专项" && action=="Next" && ++cursor>=course.Length)
+            {
+                mode="指法";
+                Notice=store.Warning??"专项课程完成";
+            }
             if(mode is "连续" or "渐进")
             {
                 started=false;
                 stream=NewStream(mode=="渐进");
                 Notice=store.Warning??"";
                 return;
-            }
-            if(mode=="专项" && action=="Next" && ++cursor>=course.Length)
-            {
-                mode="指法"; Notice=store.Warning??"专项课程完成";
             }
             session=action=="Restart"?new(state.Lesson with {Review=false},clock,store.Settings):
                 mode=="专项"?new(course[cursor],clock,store.Settings):New(mode);

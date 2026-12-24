@@ -57,6 +57,29 @@ public class ProgressiveTests
         }
     }
 
+    [Fact] public async Task TargetedPracticeSavesWithoutChangingLevel()
+    {
+        var t=Open();
+        await t.Dispatch("Start:6");
+        await t.Dispatch("Practice:ne");
+        Assert.Equal("专项",t.Read().Lesson.Mode);
+        Assert.All(t.Read().Lesson.Text.Split(' '),word=>Assert.Contains("ne",word));
+        foreach(char c in t.Read().Lesson.Text)
+        {
+            clock.Ms+=200;
+            await t.Dispatch(c.ToString());
+        }
+        Assert.True(Open().History.Single().Timings!["ne"].Count>=12);
+        await t.Dispatch("Enter");
+        Assert.Equal(6,t.Read().Lesson.Stage);
+        await t.Dispatch("英文");
+        await t.Dispatch("Practice:;.");
+        Assert.All(t.Read().Lesson.Text.Split(' '),w=>Assert.Equal(";.",w));
+        foreach(char c in t.Read().Lesson.Text) await t.Dispatch(c.ToString());
+        await t.Dispatch("Enter");
+        Assert.Equal("英文",t.Read().Lesson.Mode);
+    }
+
     [Fact] public async Task UnlockAndRetain()
     {
         var t=Open();

@@ -19,13 +19,15 @@ public record Settings(double Threshold=.95, int Samples=30, int IdleSeconds=5, 
         LessonWords is >=5 and <=100;
 }
 public record Stroke(bool Correct, long? Gap, string? Mistake);
+public record PairTiming(long Milliseconds, int Count);
 public record Round(Guid Id, DateTimeOffset Date, string Mode, bool Review, int Stage,
     string Focus, string MaterialId, int Total, int Correct, int SpeedChars,
     int Missing, int Extra, int Skips, long ActiveMs, long RepairMs, int Repairs,
     int Backspaces, long PauseMs, long AbandonedMs, Dictionary<string,List<Stroke>> Keys,
     Dictionary<string,int> Pairs, Settings Rules, bool Interrupted=false, int Version=1, int[]? WordIds=null,
     int Score=0, int BestStreak=0, string? AppVersion=null, CourseState? NextCourse=null,
-    string InputModel=InteractionModels.WordEdit, int? LessonSize=null)
+    string InputModel=InteractionModels.WordEdit, int? LessonSize=null,
+    Dictionary<string,PairTiming>? Timings=null)
 {
     // Older records didn't distinguish endless batches from segmented lessons.
     public bool CountsAsLesson() => !Interrupted && InputModel==InteractionModels.CharBlock &&

@@ -305,7 +305,7 @@
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,6,8,0">
      <Button Name="Trial" Tag="Test" Content="测试模式"
              WindowChrome.IsHitTestVisibleInChrome="True"/>
-     <Button Name="HistoryButton" Tag="History" Content="记录"
+     <Button Name="HistoryButton" Tag="History" Content="记录 / 分析"
              WindowChrome.IsHitTestVisibleInChrome="True"/>
      <Button Name="ThemeToggle" Tag="Theme" Content="浅色" ToolTip="切换深色 / 浅色主题"
              WindowChrome.IsHitTestVisibleInChrome="True"/>
@@ -607,6 +607,7 @@
       </Grid>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
        <Button Style="{StaticResource PrimaryButton}" Tag="Next" Content="下一课  Enter" Padding="24,9"/>
+       <Button Name="SummaryAnalysis" Style="{StaticResource ActionGhost}" Tag="Analysis" Content="击键分析" Margin="8,0,0,0"/>
        <Button Style="{StaticResource ActionGhost}" Tag="WinClose" Content="休息 / 退出  Esc" Margin="8,0,0,0"/>
       </StackPanel>
      </StackPanel>
@@ -689,12 +690,14 @@
     </Border.Effect>
     <DockPanel>
      <Grid DockPanel.Dock="Top" Margin="0,0,0,18">
-      <TextBlock Text="训练记录" FontSize="20" FontWeight="SemiBold"
-                 Foreground="{DynamicResource TextBrush}"/>
+      <StackPanel Orientation="Horizontal">
+       <Button Name="RecordTab" Tag="History" Content="训练记录" FontSize="16" FontWeight="SemiBold"/>
+       <Button Name="AnalysisTab" Tag="Analysis" Content="击键分析" FontSize="16" FontWeight="SemiBold"/>
+      </StackPanel>
       <Button Style="{StaticResource ActionGhost}" Tag="Close" Content="返回  Esc"
               HorizontalAlignment="Right"/>
      </Grid>
-     <StackPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
+     <StackPanel Name="RecordTools" DockPanel.Dock="Bottom" Margin="0,16,0,0">
       <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,0,0,14"/>
       <TextBlock Name="DataDirLabel" FontSize="11.5" TextTrimming="CharacterEllipsis"
                  FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
@@ -708,11 +711,38 @@
        <Button Style="{StaticResource ActionGhost}" Content="检查更新" Tag="Update"/>
       </WrapPanel>
      </StackPanel>
-     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+     <Grid>
+     <ScrollViewer Name="RecordList" VerticalScrollBarVisibility="Auto" Focusable="False">
       <TextBlock Name="Rows" FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
                  FontSize="13" LineHeight="30" TextWrapping="Wrap"
                  Foreground="{DynamicResource TextBrush}"/>
      </ScrollViewer>
+     <ScrollViewer Name="AnalysisPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel Margin="0,0,10,4">
+       <DockPanel>
+        <StackPanel Name="Periods" DockPanel.Dock="Right" Orientation="Horizontal"/>
+        <TextBlock Name="Totals" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}"/>
+       </DockPanel>
+       <WrapPanel Name="Layers" Margin="0,14,0,8"/>
+       <TextBlock Name="Legend" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryBrush}" Margin="4,0,0,12"/>
+       <Viewbox Stretch="Uniform" MaxHeight="240">
+        <Canvas Name="Map" Width="836" Height="234"/>
+       </Viewbox>
+       <WrapPanel Name="Routes" Margin="0,12,0,6"/>
+       <Border Background="{DynamicResource BgBrush}" CornerRadius="12" Padding="18,14" Margin="0,8,0,0">
+        <DockPanel>
+         <Button DockPanel.Dock="Right" Name="RunTarget" Tag="RunTarget" Style="{StaticResource PrimaryButton}"
+                 Content="开始专项训练" VerticalAlignment="Center"/>
+         <StackPanel>
+          <TextBlock Name="SelectionTitle" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+          <TextBlock Name="SelectionStats" Margin="0,6,10,0" TextWrapping="Wrap"/>
+          <TextBlock Name="SelectionNote" Foreground="{DynamicResource SecondaryBrush}" Margin="0,6,10,0" TextWrapping="Wrap"/>
+         </StackPanel>
+        </DockPanel>
+       </Border>
+      </StackPanel>
+     </ScrollViewer>
+     </Grid>
     </DockPanel>
    </Border>
   </Border>
