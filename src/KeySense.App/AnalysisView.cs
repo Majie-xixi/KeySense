@@ -23,7 +23,9 @@ public partial class MainWindow
     {
         RecordTools.Visibility=RecordList.Visibility=Show(!analysis);
         AnalysisPage.Visibility=Show(analysis);
+        AnalysisTab.Background=analysis?theme.Surface:Brushes.Transparent;
         AnalysisTab.Foreground=analysis?theme.Accent:theme.Secondary;
+        RecordTab.Background=analysis?Brushes.Transparent:theme.Surface;
         RecordTab.Foreground=analysis?theme.Secondary:theme.Accent;
         if(analysis) LoadAnalysis();
     }
@@ -41,11 +43,44 @@ public partial class MainWindow
 
     Button Choice(Panel panel,string name,bool active,Action click)
     {
-        var b=new Button { Content=name, Background=active?theme.AccentSoft:Brushes.Transparent,
-            Foreground=active?theme.Accent:theme.Secondary };
+        var b=new Button { Content=name, Background=active?theme.Surface:Brushes.Transparent,
+            Foreground=active?theme.Accent:theme.Secondary,
+            FontWeight=active?FontWeights.SemiBold:FontWeights.Normal,
+            Padding=new Thickness(11,5,11,5), Margin=new Thickness(1,0,1,0) };
         b.Click+=(_,e)=>{e.Handled=true;click();};
         panel.Children.Add(b);
         return b;
+    }
+
+    void DrawLegendSwatches()
+    {
+        LegendSwatches.Children.Clear();
+        void AddSwatch(Brush brush, string text)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = brush, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
+            sp.Children.Add(new TextBlock { Text = text, FontSize = 11.5, Foreground = theme.Muted, VerticalAlignment = VerticalAlignment.Center });
+            LegendSwatches.Children.Add(sp);
+        }
+        switch (layer)
+        {
+            case Layer.速度:
+                AddSwatch(theme.Correct, "较快");
+                AddSwatch(theme.Error, "较慢");
+                break;
+            case Layer.错误:
+            case Layer.误触:
+                AddSwatch(theme.Correct, "稳定");
+                AddSwatch(theme.Error, "易错");
+                break;
+            case Layer.历史对比:
+                AddSwatch(theme.Correct, "加快");
+                AddSwatch(theme.Error, "变慢");
+                break;
+            case Layer.键对:
+                AddSwatch(theme.Accent, "选中路线");
+                break;
+        }
     }
 
     void DrawAnalysis()
@@ -86,6 +121,7 @@ public partial class MainWindow
             var label=layer==Layer.误触?$"{a.Confusions[pair]} 次":legacy?$"{a.Difficult[pair]} 次":Ms(a.Pairs[pair].Mean);
             Choice(Routes,$"{Route(pair)}  {label}",pair==selectedKeys,()=>SelectKeys(pair)).Tag=pair;
         }
+        DrawLegendSwatches();
         DrawKeys();
         SelectKeys(selectedKeys);
     }
@@ -135,7 +171,8 @@ public partial class MainWindow
             key.Content=face;
             key.Tag=c.ToString();
             key.Padding=key.Margin=new Thickness(0);
-            key.BorderThickness=new Thickness(2);
+            key.BorderThickness=new Thickness(1.5,1.5,1.5,3);
+            key.BorderBrush=theme.KeyBorder;
             key.Background=theme.KeyBg;
             key.ToolTip=$"{AssignedFinger(c)}   ·   {m.Attempts} 次   ·   首击 {Rate(m.Accuracy)}";
             double x=col*79+row*21+2,y=row*78+2;
@@ -152,14 +189,16 @@ public partial class MainWindow
         var m=a.Keys[c];
         RunTarget.IsEnabled=!Trainer.Unsaved && !Trainer.Saving;
         foreach(var key in Map.Children.OfType<Button>())
-            key.BorderBrush=keys.Contains((string)key.Tag)?theme.Accent:Brushes.Transparent;
+            key.BorderBrush=keys.Contains((string)key.Tag)?theme.Accent:theme.KeyBorder;
         while(Map.Children.Count>positions.Count) Map.Children.RemoveAt(Map.Children.Count-1);
         foreach(Button chip in Routes.Children)
         {
             string pair=(string)chip.Tag;
             bool active=pair==keys;
             chip.Foreground=active?theme.Accent:theme.Secondary;
-            chip.Background=active?theme.AccentSoft:Brushes.Transparent;
+            chip.Background=active?theme.AccentSoft:theme.Bg;
+            chip.BorderBrush=active?theme.Accent:theme.BorderSubtle;
+            chip.BorderThickness=new Thickness(1);
             DrawRoute(pair,active);
         }
         SelectionTitle.Text=Route(keys);

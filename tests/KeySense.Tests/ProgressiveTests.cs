@@ -87,17 +87,11 @@ public class ProgressiveTests
         for(int i=0;i<5 && t.Read().Lesson.Stage==6;i++)
         {
             await Group(t);
-            if(t.Read().Result!=null && t.Read().Live!.Course!.Allowed.Length==6)
-                await t.Dispatch("Next");
+            Assert.Null(t.Read().Result);
         }
         var s=t.Read();
-        if(s.Result!=null)
-        {
-            Assert.Equal("解锁",s.Live!.Summary!.Announcement);
-            Assert.Equal("t",s.Live.Summary.NextFocus);
-            await t.Dispatch("Next");
-            s=t.Read();
-        }
+        Assert.Equal("解锁",s.Live!.LastSummary!.Announcement);
+        Assert.Equal("t",s.Live.LastSummary.NextFocus);
         Assert.Equal("t",s.Lesson.Focus);
         Assert.True(s.Live!.Course!.Allowed.Length>6);
         Assert.Equal("t",Open().Read().Lesson.Focus);
@@ -183,7 +177,7 @@ public class ProgressiveTests
         for(int i=0;i<5;i++)
         {
             await Group(s,true);
-            if(s.Read().Result!=null) await s.Dispatch("Next");
+            Assert.Null(s.Read().Result);
         }
         Assert.Equal(6,s.Read().Live!.Course!.Allowed.Length);
     }
@@ -209,7 +203,7 @@ public class ProgressiveTests
         await t.Dispatch("Start:7");
         for(int i=0;i<5 && t.Read().Lesson.Focus=="t";i++)
         {
-            if(t.Read().Result!=null) await t.Dispatch("Next");
+            Assert.Null(t.Read().Result);
             foreach(char c in t.Read().Lesson.Text)
             {
                 if(c=='a')
@@ -219,12 +213,9 @@ public class ProgressiveTests
                 clock.Ms+=200;
                 await t.Dispatch(c.ToString());
             }
-            if(t.Read().Result is {} && t.Read().Live!.Summary?.Announcement=="复习")
-            {
-                await t.Dispatch("Next");
-                break;
-            }
+            if(t.Read().Live!.LastSummary?.Announcement=="复习") break;
         }
+        Assert.Equal("复习",t.Read().Live!.LastSummary?.Announcement);
         var progress=t.Read().Live!.Course!;
         Assert.Equal("eniarlt",progress.Allowed);
         Assert.Equal("a",t.Read().Lesson.Focus);
@@ -274,14 +265,14 @@ public class ProgressiveTests
             if(lesson==1) heatBefore=t.Read().Live!.Heat['l'-'a'];
             await Group(t);
             var done=t.Read();
-            Assert.NotNull(done.Result);
-            Assert.NotNull(done.Live!.Summary);
+            Assert.Null(done.Result);
+            Assert.NotNull(done.Live!.LastSummary);
             Assert.Equal(lesson,done.Live.TodayLessons);
             if(lesson==1)
-                Assert.True(done.Live.Summary!.FocusHeatAfter>heatBefore);
+                Assert.True(done.Live.LastSummary!.FocusHeatAfter>heatBefore);
             else
-                Assert.NotNull(done.Live.Summary!.WpmDelta);
-            if(lesson<3) await t.Dispatch("Enter");
+                Assert.NotNull(done.Live.LastSummary!.WpmDelta);
+            Assert.Equal(0,done.Caret);
         }
         var third=t.Read();
         Assert.Equal(3,third.Live!.TodayLessons);
@@ -297,9 +288,9 @@ public class ProgressiveTests
         Assert.Equal("r",t.Read().Live!.Course!.Focus);
         await Group(t);
         var done=t.Read();
-        Assert.NotNull(done.Result);
+        Assert.Null(done.Result);
         Assert.Equal("r",done.Live!.Course!.Focus);
         Assert.InRange(done.Live.Course.Samples,1,59);
-        Assert.Equal("r",done.Live.Summary!.NextFocus);
+        Assert.Equal("r",done.Live.LastSummary!.NextFocus);
     }
 }

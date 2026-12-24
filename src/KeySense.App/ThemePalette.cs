@@ -9,8 +9,10 @@ internal sealed record ThemePalette(
     Color BorderColor,
     SolidColorBrush Bg,
     SolidColorBrush Surface,
+    SolidColorBrush StageBg,
     SolidColorBrush SurfaceHover,
     SolidColorBrush Border,
+    SolidColorBrush BorderSubtle,
     SolidColorBrush Text,
     SolidColorBrush Secondary,
     SolidColorBrush Muted,
@@ -27,6 +29,7 @@ internal sealed record ThemePalette(
     SolidColorBrush KeyBorder,
     SolidColorBrush KeyLip,
     SolidColorBrush HomeKeyBg,
+    SolidColorBrush ModKeyBg,
     SolidColorBrush OverlayBg,
     SolidColorBrush TrackBg)
 {
@@ -41,76 +44,72 @@ internal sealed record ThemePalette(
 
     public static readonly ThemePalette Dark = new(
         Name: "dark",
-        BgColor: Hex("#0E1014"),
-        BorderColor: Hex("#1E222D"),
-        Bg: Brush("#0E1014"),
-        Surface: Brush("#151820"),
-        SurfaceHover: Brush("#1E222D"),
-        Border: Brush("#252A36"),
-        Text: Brush("#EBEEF3"),
-        Secondary: Brush("#ADB8C9"),
-        Muted: Brush("#8895A8"),
-        AccentColor: Hex("#E6B86A"),
-        Accent: Brush("#E6B86A"),
-        AccentInk: Brush("#12141A"),
-        AccentSoft: Brush("#292318"),
-        Correct: Brush("#6EE7B7"),
-        ErrorColor: Hex("#FB7185"),
-        Error: Brush("#FB7185"),
-        ErrorBg: Brush("#381B24"),
-        CurrentBg: Brush("#222735"),
-        KeyBg: Brush("#171B24"),
-        KeyBorder: Brush("#272D3C"),
-        KeyLip: Brush("#090B0F"),
-        HomeKeyBg: Brush("#1E2433"),
-        OverlayBg: Brush("#CC0A0C10"),
-        TrackBg: Brush("#1F2430"));
+        BgColor: Hex("#131417"),
+        BorderColor: Hex("#2A2E38"),
+        Bg: Brush("#131417"),
+        Surface: Brush("#1A1C21"),
+        StageBg: Brush("#17191E"),
+        SurfaceHover: Brush("#24272F"),
+        Border: Brush("#2A2E38"),
+        BorderSubtle: Brush("#21242D"),
+        Text: Brush("#EDEAE4"),
+        Secondary: Brush("#B5B1A8"),
+        Muted: Brush("#928E85"),
+        AccentColor: Hex("#E3B469"),
+        Accent: Brush("#E3B469"),
+        AccentInk: Brush("#141518"),
+        AccentSoft: Brush("#2A2318"),
+        Correct: Brush("#6ED3A5"),
+        ErrorColor: Hex("#F07484"),
+        Error: Brush("#F07484"),
+        ErrorBg: Brush("#381E25"),
+        CurrentBg: Brush("#262A36"),
+        KeyBg: Brush("#1C1F27"),
+        KeyBorder: Brush("#2E3340"),
+        KeyLip: Brush("#0D0F13"),
+        HomeKeyBg: Brush("#232733"),
+        ModKeyBg: Brush("#16181E"),
+        OverlayBg: Brush("#CC0B0C0F"),
+        TrackBg: Brush("#232731"));
 
     public static readonly ThemePalette Light = new(
         Name: "light",
-        BgColor: Hex("#F8F7F4"),
-        BorderColor: Hex("#DDD8CE"),
-        Bg: Brush("#F8F7F4"),
-        Surface: Brush("#FFFFFF"),
-        SurfaceHover: Brush("#EFECE6"),
-        Border: Brush("#E3DFD6"),
-        Text: Brush("#1B1D22"),
-        Secondary: Brush("#6B7280"),
-        Muted: Brush("#A3A8B2"),
-        AccentColor: Hex("#B87A14"),
-        Accent: Brush("#B87A14"),
+        BgColor: Hex("#F4EFE6"),
+        BorderColor: Hex("#DFD7C8"),
+        Bg: Brush("#F4EFE6"),
+        Surface: Brush("#FCFBF7"),
+        StageBg: Brush("#FFFDF9"),
+        SurfaceHover: Brush("#EAE3D5"),
+        Border: Brush("#DFD7C8"),
+        BorderSubtle: Brush("#EBE4D7"),
+        Text: Brush("#26231F"),
+        Secondary: Brush("#6B645A"),
+        Muted: Brush("#9B9386"),
+        AccentColor: Hex("#B56E1A"),
+        Accent: Brush("#B56E1A"),
         AccentInk: Brush("#FFFFFF"),
-        AccentSoft: Brush("#F6EFE1"),
-        Correct: Brush("#15805B"),
-        ErrorColor: Hex("#DC2646"),
-        Error: Brush("#DC2646"),
-        ErrorBg: Brush("#FCE7EB"),
-        CurrentBg: Brush("#EAE6DC"),
-        KeyBg: Brush("#FFFFFF"),
-        KeyBorder: Brush("#DDD8CD"),
-        KeyLip: Brush("#CFC9BC"),
-        HomeKeyBg: Brush("#F3F0E8"),
-        OverlayBg: Brush("#B8F4F2EC"),
-        TrackBg: Brush("#E8E4DA"));
-
-    public LinearGradientBrush CreateEdgeFade(bool fromLeft)
-    {
-        var transparent = Color.FromArgb(0, BgColor.R, BgColor.G, BgColor.B);
-        var brush = new LinearGradientBrush(
-            fromLeft ? BgColor : transparent,
-            fromLeft ? transparent : BgColor,
-            new Point(0, 0),
-            new Point(1, 0));
-        brush.Freeze();
-        return brush;
-    }
+        AccentSoft: Brush("#F2E6D0"),
+        Correct: Brush("#2A7B5C"),
+        ErrorColor: Hex("#C4434F"),
+        Error: Brush("#C4434F"),
+        ErrorBg: Brush("#F8E5E7"),
+        CurrentBg: Brush("#ECE2D0"),
+        KeyBg: Brush("#FFFDF9"),
+        KeyBorder: Brush("#DCD4C4"),
+        KeyLip: Brush("#C8BEA9"),
+        HomeKeyBg: Brush("#F3ECE0"),
+        ModKeyBg: Brush("#EFE8DB"),
+        OverlayBg: Brush("#BDEAE3D6"),
+        TrackBg: Brush("#E5DDD0"));
 
     public void ApplyTo(ResourceDictionary resources)
     {
         resources["BgBrush"] = Bg;
         resources["SurfaceBrush"] = Surface;
+        resources["StageBrush"] = StageBg;
         resources["SurfaceHoverBrush"] = SurfaceHover;
         resources["BorderBrush"] = Border;
+        resources["BorderSubtleBrush"] = BorderSubtle;
         resources["TextBrush"] = Text;
         resources["SecondaryBrush"] = Secondary;
         resources["MutedBrush"] = Muted;
@@ -119,6 +118,9 @@ internal sealed record ThemePalette(
         resources["AccentSoftBrush"] = AccentSoft;
         resources["CorrectBrush"] = Correct;
         resources["ErrorBrush"] = Error;
+        resources["KeyBgBrush"] = KeyBg;
+        resources["KeyBorderBrush"] = KeyBorder;
+        resources["ModKeyBrush"] = ModKeyBg;
         resources["OverlayBrush"] = OverlayBg;
         resources["TrackBrush"] = TrackBg;
     }

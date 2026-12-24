@@ -66,6 +66,30 @@ public sealed class TypingAnalysis
         return sum;
     }
 
+    // Compare only this lesson. A single hesitation or typo is not a trend.
+    public static string? WeakTarget(Round row)
+    {
+        var gaps=row.Keys.Values.SelectMany(x=>x)
+            .Where(s=>s.Correct && s.Gap>0).Select(s=>s.Gap!.Value).Order().ToArray();
+        double threshold=gaps.Length>=5 ? Math.Max(150,gaps[gaps.Length/2]*1.5) : 450;
+        var slow=row.Timings?
+            .Where(p=>p.Key.Length==2 && p.Key.All(Layout.Contains) && p.Value.Count>=2)
+            .Select(p=>(p.Key,Average:p.Value.Milliseconds/(double)p.Value.Count))
+            .Where(p=>p.Average>threshold).OrderByDescending(p=>p.Average)
+            .Select(p=>p.Key).FirstOrDefault();
+        if(slow!=null) return slow;
+
+        var missed=row.Keys.Where(p=>p.Key.Length==1 && Layout.Contains(p.Key[0]))
+            .Select(p=>(p.Key,Errors:p.Value.Count(s=>!s.Correct && s.Mistake!=null)))
+            .Where(p=>p.Errors>=2).OrderByDescending(p=>p.Errors)
+            .Select(p=>p.Key).FirstOrDefault();
+        if(missed!=null) return missed;
+        // Older records have only combined slow/error counts.
+        return row.Pairs.Where(p=>p.Key.Length==2 && p.Key.All(Layout.Contains) && p.Value>=2
+                && row.Timings?.ContainsKey(p.Key)!=true)
+            .OrderByDescending(p=>p.Value).Select(p=>p.Key).FirstOrDefault();
+    }
+
     public static Lesson Practice(string focus,Random random)
     {
         if(focus.Length is <1 or >2 || !focus.All(Layout.Contains))

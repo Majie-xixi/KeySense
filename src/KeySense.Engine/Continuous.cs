@@ -9,15 +9,16 @@ internal sealed class Continuous
     readonly Settings settings;
     readonly Random random;
     readonly bool endless;
-    readonly Round? prevRound;
-    readonly int focusHeatBefore;
-    readonly string initialFocus;
+    Round? prevRound;
+    LessonSummary? lastSummary;
+    LessonBaseline baseline;
     readonly int lessonWords;
-    int todayLessons;
+    readonly Dictionary<DateOnly,int> lessonCounts=[];
+    int TodayLessons=>lessonCounts.GetValueOrDefault(Today);
+    IReadOnlyDictionary<int,int> skippedPrefixes=new Dictionary<int,int>();
     readonly ProgressiveCourse? course;
     public CourseState? Course=>course?.State;
     public bool Endless=>endless;
-    bool skippedInGroup;
     readonly List<Round> history;
     readonly Queue<long> speedHits=[];
     const int AccuracyLimit=100;
@@ -26,8 +27,7 @@ internal sealed class Continuous
     readonly Queue<bool>[] mastery=Enumerable.Range(0,26).Select(_=>new Queue<bool>()).ToArray();
     readonly int[] heat=new int[26];
     readonly Dictionary<DateOnly,long> daily=[];
-    readonly int previousBest;
-    readonly List<string> past=[];
+    int previousBest;
     int points,streak,best,segmentBest,banked,words,groups;
     bool clean=true;
     long completedMs;
@@ -49,12 +49,16 @@ internal sealed class Continuous
         {
             var day=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(r.Date,clock.LocalTimeZone).DateTime);
             daily[day]=daily.GetValueOrDefault(day)+r.ActiveMs;
-            if(day==Today && r.CountsAsLesson())
-                todayLessons++;
+            if(r.CountsAsLesson()) lessonCounts[day]=lessonCounts.GetValueOrDefault(day)+1;
         }
         if(level!=null) course=new(level,history,settings,random);
         var prior=history.Where(x=>x.Mode==(course==null?"连续":"渐进") && x.InputModel==InteractionModels.CharBlock).ToList();
-        prevRound=prior.FirstOrDefault(r=>r.CountsAsLesson());
+        var recent=prior.Where(r=>!r.Interrupted && (endless ? r.LessonSize==0 && r.Settlement!=null :
+            (r.LessonSize??r.Rules.LessonWords)>0 && (r.Settlement!=null || r.CountsAsLesson()))).Take(2).ToArray();
+        prevRound=recent.FirstOrDefault();
+        if(prevRound!=null)
+            lastSummary=prevRound.Settlement??Summarize(prevRound,recent.ElementAtOrDefault(1),
+                (prevRound.LessonSize??prevRound.Rules.LessonWords)-prevRound.Skips,null,"",prevRound.Focus);
         previousBest=prior.Select(r=>r.BestStreak).DefaultIfEmpty().Max();
         groups=prior.Count;
         foreach(var r in prior.Take(32).Reverse())
@@ -63,13 +67,24 @@ internal sealed class Continuous
         int count=endless?10:settings.LessonWords;
         var first=course?.Generate("",count,endless)??Generate(groups,"",count,endless);
         lessonWords=first.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Length;
-        initialFocus=first.Focus;
-        char f=first.Focus.Length>0?first.Focus[0]:'a';
-        focusHeatBefore=f is >='a' and <='z'?(course?.Heat??heat)[f-'a']:0;
+        baseline=CaptureBaseline();
         current=Create(first);
         upcoming=endless
             ?(course?.Generate(first.Text,10,true)??Generate(groups+1,first.Text,10,true))
             :first with { Text="" };
+    }
+    LessonBaseline CaptureBaseline()=>new((int[])(course?.Heat??heat).Clone(),course?.View());
+
+    LessonSummary Summarize(Round row,Round? prior,int completed,LessonBaseline? start,string announcement,string nextFocus)
+    {
+        int i=row.Focus.Length==1?row.Focus[0]-'a':-1;
+        bool hasHeat=start!=null && i is >=0 and <26;
+        return new(completed,
+            row.Wpm,row.Accuracy,row.Score,row.BestStreak,row.Skips,row.ActiveMs,
+            row.Wpm-prior?.Wpm,row.Accuracy-prior?.Accuracy,row.Focus,
+            hasHeat?start!.Heat[i]:0,hasHeat?(course?.Heat??heat)[i]:0,
+            TodayLessons,settings.DailyMinutes,announcement,nextFocus,
+            row.Score-prior?.Score,TypingAnalysis.WeakTarget(row),row.CountsAsLesson(),hasHeat);
     }
     Session Create(Lesson item)=>new(item,clock,settings){OnChar=ev=>HandleChar(item.Focus,ev)};
 
@@ -129,11 +144,13 @@ internal sealed class Continuous
         heat[i]=(int)Math.Round(100.0*q.Count(b=>b)/(q.Count+Math.Max(0,20-q.Count)*.35));
     }
 
-    Lesson Generate(int number,string previous,int count=25,bool trailingSpace=false)
+    Lesson Generate(int number,string previous,int count=25,bool trailingSpace=false,Round? latest=null)
     {
         string[] focusCycle=["i","a","i","q","i","z"];
         var focus=focusCycle[number%focusCycle.Length];
-        var weak=Coach.Priority(history.Where(r=>r.Mode=="连续").Take(20),clock.GetLocalNow()).key;
+        var recent=history.Where(r=>r.Mode=="连续");
+        if(latest!=null) recent=recent.Prepend(latest);
+        var weak=Coach.Priority(recent.Take(20),clock.GetLocalNow()).key;
         if(number%3==2 && weak.Length==1 && weak[0] is >='a' and <='z') focus=weak;
         var excluded=previous.Split(' ').ToHashSet();
         var pool=Coach.Vocabulary.Where(w=>!excluded.Contains(w)).ToArray();
@@ -173,8 +190,9 @@ internal sealed class Continuous
         var todayMs=daily.GetValueOrDefault(today)+s.ActiveMs;
         for(var d=todayMs>0?today:today.AddDays(-1);daily.GetValueOrDefault(d)>0 || (d==today && todayMs>0);d=d.AddDays(-1)) days++;
         var live=new LiveStats(points,streak,best,todayMs,settings.DailyMinutes,(int[])(course?.Heat??heat).Clone(),
-            string.Join(' ',past),upcoming.Text,words,previousBest,days,attempts.Count,hits,course?.View(),
-            Endless:endless,LessonWords:lessonWords,TodayLessons:todayLessons);
+            upcoming.Text,words,previousBest,days,baseline,daily.GetValueOrDefault(today),skippedPrefixes,Started,
+            attempts.Count,hits,course?.View(),Endless:endless,LessonWords:lessonWords,
+            TodayLessons:TodayLessons,LastSummary:lastSummary);
         return s with {Live=live,ActiveMs=ms,
             Wpm=ms<1000?0:speedCount*12000d/Math.Min(30000,ms),
             Accuracy=attempts.Count==0?0:hits/(double)attempts.Count,
@@ -198,7 +216,7 @@ internal sealed class Continuous
                 Wpm=0,
                 AccuracySamples=0,
                 AccuracyHits=0,
-                Live=finalEmpty.Live! with {TodayMs=daily.GetValueOrDefault(Today),TodayLessons=todayLessons}
+                Live=finalEmpty.Live! with {TodayMs=daily.GetValueOrDefault(Today)}
             };
             return null;
         }
@@ -208,14 +226,16 @@ internal sealed class Continuous
         if(!stop && (after.Result!=null || before.Index!=after.Index))
         {
             Started=true;
-            if(action=="Skip"){streak=0;skippedInGroup=true;}
+            if(action=="Skip")
+            {
+                streak=0;
+                skippedPrefixes=new Dictionary<int,int>(skippedPrefixes) { [before.Index]=before.Caret };
+            }
             else
             {
                 words++;
                 if(clean) points+=5;
             }
-            past.Add(before.Word);
-            if(past.Count>4) past.RemoveAt(0);
             clean=true;
         }
         if(after.Result is not {} row) return null;
@@ -236,65 +256,49 @@ internal sealed class Continuous
             var final=Read();
             ended=final with {Result=summary,ActiveMs=summary.ActiveMs,Accuracy=summary.Accuracy,Wpm=summary.Wpm,
                 AccuracySamples=summary.Total,AccuracyHits=summary.Correct,
-                Live=final.Live! with {TodayMs=daily.GetValueOrDefault(Today),TodayLessons=todayLessons}};
+                Live=final.Live! with {TodayMs=daily.GetValueOrDefault(Today)}};
             return empty?null:record;
         }
-        if(!endless)
-        {
-            daily[Today]=daily.GetValueOrDefault(Today)+row.ActiveMs;
-            if(record.CountsAsLesson()) todayLessons++;
-            char focusChar=initialFocus.Length>0?initialFocus[0]:'a';
-            int heatAfter=focusChar is >='a' and <='z'?(course?.Heat??heat)[focusChar-'a']:0;
-            string announcement="";
-            string nextFocus=initialFocus;
-            if(course!=null)
-            {
-                course.Complete(skippedInGroup);
-                var view=course.View();
-                announcement=view.Announcement;
-                nextFocus=course.State.Focus;
-                record=record with {NextCourse=course.State};
-            }
-            var lessonSummary=new LessonSummary(
-                Words:words,
-                Wpm:record.Wpm,
-                Accuracy:record.Accuracy,
-                Score:points,
-                BestStreak:best,
-                Skips:record.Skips,
-                ActiveMs:record.ActiveMs,
-                WpmDelta:prevRound!=null?record.Wpm-prevRound.Wpm:null,
-                AccuracyDelta:prevRound!=null?record.Accuracy-prevRound.Accuracy:null,
-                FocusKey:initialFocus,
-                FocusHeatBefore:focusHeatBefore,
-                FocusHeatAfter:heatAfter,
-                TodayLessons:todayLessons,
-                DailyGoalLessons:settings.DailyMinutes,
-                Announcement:announcement,
-                NextFocus:nextFocus);
-            var final=Read();
-            ended=final with {Result=record,ActiveMs=record.ActiveMs,Accuracy=record.Accuracy,Wpm=record.Wpm,
-                AccuracySamples=record.Total,AccuracyHits=record.Correct,
-                Live=final.Live! with {TodayMs=daily.GetValueOrDefault(Today),TodayLessons=todayLessons,
-                    Summary=lessonSummary,Course=course?.View()}};
-            return record;
-        }
-        total+=row.Total;right+=row.Correct;speedChars+=row.SpeedChars;skips+=row.Skips;
+
+        // Settle the old lesson exactly once, then make the next session ready
+        // before Trainer enqueues the immutable record for background storage.
         daily[Today]=daily.GetValueOrDefault(Today)+row.ActiveMs;
-        completedMs+=row.ActiveMs;
-        banked=points;segmentBest=0;
+        if(record.CountsAsLesson()) lessonCounts[Today]=TodayLessons+1;
         if(course!=null)
         {
-            course.Complete(skippedInGroup);
+            course.Complete(row.Skips>0);
             record=record with {NextCourse=course.State};
-            if(upcoming.Focus!=course.State.Focus || upcoming.Stage!=course.State.Level)
-                upcoming=course.Generate(before.Lesson.Text,10,true);
-            skippedInGroup=false;
         }
-        var next=Create(upcoming);
-        next.ContinueFrom(current);
-        current=next;
-        upcoming=course?.Generate(upcoming.Text,10,true)??Generate(++groups+1,upcoming.Text,10,true);
-        return record;
+        var previous=before.Lesson;
+        var next=endless ? upcoming :
+            course?.Generate(previous.Text,lessonWords)??Generate(++groups,previous.Text,lessonWords,latest:record);
+        if(endless && course!=null && (next.Focus!=course.State.Focus || next.Stage!=course.State.Level))
+            next=course.Generate(previous.Text,10,true);
+
+        lastSummary=Summarize(record,prevRound,lessonWords-row.Skips,baseline,
+            course?.View().Announcement??"",next.Focus);
+        prevRound=record;
+        baseline=CaptureBaseline();
+        skippedPrefixes=new Dictionary<int,int>();
+        var nextSession=Create(next);
+        if(endless)
+        {
+            total+=row.Total; right+=row.Correct; speedChars+=row.SpeedChars; skips+=row.Skips;
+            completedMs+=row.ActiveMs;
+            banked=points;
+            nextSession.ContinueFrom(current);
+            upcoming=course?.Generate(next.Text,10,true)??Generate(++groups+1,next.Text,10,true,record);
+        }
+        else
+        {
+            previousBest=Math.Max(previousBest,best);
+            points=streak=best=words=hits=0;
+            speedHits.Clear();
+            attempts.Clear();
+            Started=false;
+        }
+        segmentBest=0;
+        current=nextSession;
+        return record with {Settlement=lastSummary};
     }
 }

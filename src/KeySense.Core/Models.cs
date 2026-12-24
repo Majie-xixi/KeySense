@@ -27,7 +27,7 @@ public record Round(Guid Id, DateTimeOffset Date, string Mode, bool Review, int 
     Dictionary<string,int> Pairs, Settings Rules, bool Interrupted=false, int Version=1, int[]? WordIds=null,
     int Score=0, int BestStreak=0, string? AppVersion=null, CourseState? NextCourse=null,
     string InputModel=InteractionModels.WordEdit, int? LessonSize=null,
-    Dictionary<string,PairTiming>? Timings=null)
+    Dictionary<string,PairTiming>? Timings=null, LessonSummary? Settlement=null)
 {
     // Older records didn't distinguish endless batches from segmented lessons.
     public bool CountsAsLesson() => !Interrupted && InputModel==InteractionModels.CharBlock &&
@@ -54,11 +54,17 @@ public record LessonSummary(
     int TodayLessons,
     int DailyGoalLessons,
     string Announcement,
-    string NextFocus);
+    string NextFocus,
+    int? ScoreDelta,
+    string? WeakTarget,
+    bool Counted,
+    bool HasFocusHeat=true);
+public record LessonBaseline(int[] Heat,CourseView? Course);
 public record LiveStats(int Score,int Streak,int Best,long TodayMs,int DailyMinutes,int[] Heat,
-    string Previous,string Upcoming,int Words,int PreviousBest,int Days,
+    string Upcoming,int Words,int PreviousBest,int Days,
+    LessonBaseline Baseline,long SettledTodayMs,IReadOnlyDictionary<int,int> SkippedPrefixes,bool Started,
     int AccuracySamples,int AccuracyHits,CourseView? Course=null,
-    bool Endless=false,int LessonWords=0,int TodayLessons=0,LessonSummary? Summary=null);
+    bool Endless=false,int LessonWords=0,int TodayLessons=0,LessonSummary? LastSummary=null);
 public record Snapshot(Lesson Lesson,int Index,string Word,string Typed,int Caret,
     bool Paused,bool Idle,string Hint,int TargetIndex,double Accuracy,double Wpm,long ActiveMs,
     Round? Result,LiveStats? Live=null,bool ExpectingSpace=false,string? WrongKey=null,int WrongPulse=0,

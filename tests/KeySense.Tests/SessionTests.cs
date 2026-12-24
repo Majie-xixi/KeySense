@@ -53,6 +53,20 @@ public class SessionTests
         Assert.Equal(300d,stats.Pairs["ne"].Mean);
     }
 
+    [Fact] public void RecommendationRequiresRepeatedEvidenceAndUsesIntendedKey()
+    {
+        var s=Start("net net net");
+        Type(s,"net net net");
+        var row=s.Read().Result!;
+        Assert.Null(TypingAnalysis.WeakTarget(row));
+        var slow=row with {Timings=new(){["et"]=new(840,2),["ne"]=new(1300,2),["zz"]=new(950,1)}};
+        Assert.Equal("ne",TypingAnalysis.WeakTarget(slow));
+        Assert.Equal("et",TypingAnalysis.WeakTarget(row with {Timings=null,Pairs=new(){["et"]=3}}));
+        var errors=Start("net net");
+        Type(errors,"nret nret");
+        Assert.Equal("e",TypingAnalysis.WeakTarget(errors.Read().Result!));
+    }
+
     [Fact] public void RandomMashingNeverMisalignsOrDeadlocks()
     {
         var s=Start("cat dog");

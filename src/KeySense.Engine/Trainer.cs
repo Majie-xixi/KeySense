@@ -49,10 +49,11 @@ public sealed class Trainer : ITrainer
     {
         if(sandbox==null) return stream?.Read()??session.Read();
         var s=sandbox.Read();
-        return s.Live==null?s:s with {Live=s.Live with {TodayMs=0,Days=0}};
+        return s.Live==null?s:s with {Live=s.Live with {TodayMs=0,SettledTodayMs=0,TodayLessons=0,Days=0}};
     }
 
-    // Swap lessons before any I/O. A single writer preserves round order and IDs on retry.
+    // Continuous has already installed the next lesson. Keep Saving false while
+    // this writer runs so the next input can be dispatched before I/O completes.
     void Enqueue(Round row)
     {
         if(row.NextCourse!=null) level=row.NextCourse;

@@ -44,7 +44,8 @@ public partial class MainWindow : Window
     readonly IUpdater updater;
     ITrainer Trainer => model.Trainer;
     ThemePalette theme = ThemePalette.Dark;
-    readonly Dictionary<string, (Border Box, TextBlock Label, Border? Homing)> caps = [];
+    readonly Dictionary<string, (Border Box, TextBlock Label, Border? Homing, Border? Zone)> caps = [];
+    readonly List<(Border Box, TextBlock Label)> modCaps = [];
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     bool closing;
     ReleaseInfo? availableRelease;
@@ -67,8 +68,6 @@ public partial class MainWindow : Window
         ApplyTheme();
         SourceInitialized += (_, _) => UpdateWindowFrame();
         StateChanged += (_, _) => UpdateChromeState();
-        PreviewMouseMove += (_, _) => RestoreHeader();
-        PreviewMouseDown += (_, _) => RestoreHeader();
         DataObject.AddPastingHandler(this, (_, args) => { args.CancelCommand(); RejectBatch(); });
         vm.PropertyChanged += (_, _) => Render();
         PreviewKeyDown += OnKey;
@@ -79,7 +78,7 @@ public partial class MainWindow : Window
         {
             var s = Trainer.Read();
             if (s.Idle != model.State.Idle) model.Refresh();
-            else Metrics(s);
+            else if (s.Live == null) Metrics(s);
         };
         timer.Start();
     }
@@ -152,12 +151,10 @@ public partial class MainWindow : Window
         // A handled KeyDown normally suppresses TextInput. Unicode simulators
         // may send only a TextInput space, which must also reach the engine.
         await Send(e.Text);
-        DimHeader();
     }
 
     void RejectBatch()
     {
-        RestoreHeader();
         if (!Trainer.Unsaved) Notice.Text = "已忽略粘贴或非单键输入。请切换英文布局，逐键练习。";
     }
 
@@ -216,7 +213,6 @@ public partial class MainWindow : Window
         if (key == null) return;
         e.Handled = true;
         if (!e.IsRepeat || e.Key == Key.Back) await Send(key);
-        if (e.Key == Key.Space) DimHeader();
     }
 
     async void ClickAction(object sender, RoutedEventArgs e)
@@ -250,7 +246,20 @@ public partial class MainWindow : Window
                 if (StartLevel.SelectedIndex >= 0) await Send("Start:" + (StartLevel.SelectedIndex + 6));
                 return;
             case "Keyboard": ToggleBoard(); return;
+            case "WeakPractice":
+                if (model.State.Live is { LastSummary.WeakTarget: { } weak } live)
+                {
+                    if (!live.Started) await Send("Practice:" + weak);
+                    else
+                    {
+                        await Send("Pause");
+                        ShowDialog("练习 " + Route(weak), "将结束并保存当前练习，专项完成后按 Enter 回到原模式。",
+                            "开始专项", () => Send("Practice:" + weak));
+                    }
+                }
+                return;
             case "Analysis":
+                await Send("Pause");
                 SetHistoryPage(true);
                 Overlay.Visibility = Visibility.Visible;
                 return;
@@ -269,13 +278,7 @@ public partial class MainWindow : Window
                 await Send("Pause");
                 SetHistoryPage(false);
                 DataDirLabel.Text = $"数据目录：{Trainer.DirectoryPath}";
-                Rows.Text = Trainer.History.Count == 0
-                    ? "还没有训练记录，完成第一轮后回来看看。"
-                    : string.Join("\n", Trainer.History.Select(r =>
-                        $"{r.Date:MM-dd HH:mm}   {(r.Mode == "连续" ? "全键" : r.Mode)} · {(r.Interrupted ? "中断" : r.Review ? "复测" : "训练")}   {r.Wpm,5:F1} WPM   {r.Accuracy,6:P1}   跳过 {r.Skips}   " +
-                        (r.InputModel == InteractionModels.CharBlock ? $"首错 {r.Total - r.Correct}" : $"纠错 {r.RepairMs / 1000d:F1}s") +
-                        (r.Mode is "连续" or "渐进" ? $"   +{r.Score} 分" : "") +
-                        (r.AppVersion != null ? $"   v{r.AppVersion}" : "")));
+                RenderHistoryRows();
                 Overlay.Visibility = Visibility.Visible;
                 return;
             case "OpenReport":
@@ -540,10 +543,16 @@ public partial class MainWindow : Window
 
     void Metrics(Snapshot s)
     {
-        if (s.Live is { } live) StreamMetrics(live);
+        if (s.Live is { } live)
+        {
+            StreamMetrics(live);
+            return;
+        }
+        SpeedLabel.Text = "WPM";
+        SpeedDelta.Text = AccuracyDelta.Text = PointsDelta.Text = "";
         Speed.Text = s.Wpm.ToString("0");
-        int samples = s.Result != null ? s.Result.Total : (s.Live?.AccuracySamples ?? s.AccuracySamples);
-        int hits = s.Result != null ? s.Result.Correct : (s.Live?.AccuracyHits ?? s.AccuracyHits);
+        int samples = s.Result?.Total ?? s.AccuracySamples;
+        int hits = s.Result?.Correct ?? s.AccuracyHits;
         Accuracy.Text = samples == 0 ? "—" : s.Accuracy.ToString("0.0%");
         AccuracyLabel.Text = s.Result == null ? $"首击 {hits}/{samples}" : "首击准确率";
         Duration.Text = $"{s.ActiveMs / 60000:00}:{s.ActiveMs / 1000 % 60:00}";
@@ -587,13 +596,13 @@ public partial class MainWindow : Window
         Notice.Text = Trainer.Saving ? "正在保存…" : Trainer.Notice != "" ? Trainer.Notice :
             Trainer.IsTest ? "测试模式  ·  不写入训练记录、目标或解锁进度" :
             "F 和 J 是基准键  ·  敲对变绿前进，敲错标红提示";
-        string[] words = lesson.Text.Split(' ');
-        Count.Text = $"{s.Index + 1:00} / {words.Length:00}";
         Prompt.Inlines.Clear();
         Entry.Inlines.Clear();
         Guide.ToolTip = null;
         Guide.Foreground = theme.Secondary;
         if (RenderStream(s)) return;
+        string[] words = lesson.Text.Split(' ');
+        Count.Text = $"{s.Index + 1:00} / {words.Length:00}";
         Classic.Effect = s.Paused && s.Result == null ? pauseBlur : null;
         Classic.Opacity = s.Paused && s.Result == null ? 0.28 : 1.0;
         if (s.Result is { } r)
@@ -648,7 +657,7 @@ public partial class MainWindow : Window
         if (s.ExpectingSpace && !renderedActiveSpace)
             Prompt.Inlines.Add(new Run(" ") { Background = wrong ? theme.Error : theme.Accent });
         string key = s.ExpectingSpace ? "Space" : s.Word[target].ToString().ToUpperInvariant();
-        Highlight(s.Paused ? "" : key);
+        Highlight(s.Paused ? "" : key, wrong && !s.Paused);
         Guide.Foreground = s.Hint != "" ? theme.Error : theme.Secondary;
         Guide.Text = s.Idle ? "已自动暂停，继续输入即可恢复" :
             s.Hint != "" ? $"{s.Hint}  ·  目标 {key}" :
@@ -667,70 +676,294 @@ public partial class MainWindow : Window
         return i < 0 ? "拇指" : names[i];
     }
 
-    void Highlight(string key)
+    static Brush? FingerZoneBrush(string key)
     {
+        string[] groups = ["QAZ", "WSX", "EDC", "RFVTGB", "YHNUJM", "IK,", "OL.", "P;/"];
+        string[] hex = ["#9E7CC1", "#5B8FB9", "#4FA69D", "#78A96B", "#D19A45", "#D17265", "#BD729F", "#8779C2"];
+        int i = Array.FindIndex(groups, g => g.Contains(key));
+        if (i < 0) return null;
+        var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex[i]));
+        b.Freeze();
+        return b;
+    }
+
+    void RenderHistoryRows()
+    {
+        RecordRows.Children.Clear();
+        if (Trainer.History.Count == 0)
+        {
+            Rows.Text = "还没有训练记录，完成第一轮后回来看看。";
+            Rows.Visibility = Visibility.Visible;
+            return;
+        }
+        Rows.Visibility = Visibility.Collapsed;
+        var mono = new FontFamily("Cascadia Mono, JetBrains Mono, Consolas");
+        foreach (var r in Trainer.History)
+        {
+            string modeName = r.Mode == "连续" ? "全键" : r.Mode;
+            string kind = r.Interrupted ? "中断" : r.Review ? "复测" : "训练";
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(106) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(116) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(86) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var dateBlock = new TextBlock
+            {
+                Text = r.Date.ToString("MM-dd HH:mm"),
+                FontFamily = mono,
+                FontSize = 12,
+                Foreground = theme.Muted,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(dateBlock, 0);
+
+            var modePill = new Border
+            {
+                Background = r.Mode is "渐进" or "连续" ? theme.AccentSoft : theme.TrackBg,
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(7, 2, 7, 2),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = modeName,
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.Medium,
+                    Foreground = r.Mode is "渐进" or "连续" ? theme.Accent : theme.Secondary
+                }
+            };
+            var kindBlock = new TextBlock
+            {
+                Text = kind,
+                FontSize = 11.5,
+                Foreground = r.Interrupted ? theme.Error : theme.Muted,
+                Margin = new Thickness(7, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var modeWrap = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            modeWrap.Children.Add(modePill);
+            modeWrap.Children.Add(kindBlock);
+            Grid.SetColumn(modeWrap, 1);
+
+            var wpmBlock = new TextBlock
+            {
+                Text = $"{r.Wpm,5:F1} WPM",
+                FontFamily = mono,
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = theme.Text,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(wpmBlock, 2);
+
+            var accBlock = new TextBlock
+            {
+                Text = $"{r.Accuracy,6:P1}",
+                FontFamily = mono,
+                FontSize = 12.5,
+                FontWeight = FontWeights.Medium,
+                Foreground = theme.Correct,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(accBlock, 3);
+
+            string detail = $"跳过 {r.Skips}  ·  " + (r.InputModel == InteractionModels.CharBlock
+                ? $"首错 {r.Total - r.Correct}"
+                : $"纠错 {r.RepairMs / 1000d:F1}s");
+            var detailBlock = new TextBlock
+            {
+                Text = detail,
+                FontFamily = mono,
+                FontSize = 12,
+                Foreground = theme.Secondary,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            Grid.SetColumn(detailBlock, 4);
+
+            var rightPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (r.Mode is "连续" or "渐进")
+            {
+                rightPanel.Children.Add(new TextBlock
+                {
+                    Text = $"+{r.Score}",
+                    FontFamily = mono,
+                    FontSize = 12,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = theme.Accent,
+                    Margin = new Thickness(0, 0, 10, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+            }
+            if (r.AppVersion != null)
+            {
+                rightPanel.Children.Add(new TextBlock
+                {
+                    Text = $"v{r.AppVersion}",
+                    FontFamily = mono,
+                    FontSize = 11,
+                    Foreground = theme.Muted,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+            }
+            Grid.SetColumn(rightPanel, 5);
+
+            grid.Children.Add(dateBlock);
+            grid.Children.Add(modeWrap);
+            grid.Children.Add(wpmBlock);
+            grid.Children.Add(accBlock);
+            grid.Children.Add(detailBlock);
+            grid.Children.Add(rightPanel);
+
+            var rowCard = new Border
+            {
+                Child = grid,
+                Padding = new Thickness(12, 9, 12, 9),
+                BorderBrush = theme.BorderSubtle,
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Background = Brushes.Transparent
+            };
+            RecordRows.Children.Add(rowCard);
+        }
+    }
+
+    void Highlight(string key, bool wrong = false)
+    {
+        foreach (var (box, label) in modCaps)
+        {
+            box.Background = theme.ModKeyBg;
+            box.BorderBrush = theme.BorderSubtle;
+            label.Foreground = theme.Muted;
+        }
         foreach (var (name, cap) in caps)
         {
             bool active = name == key;
-            cap.Box.Background = active ? theme.Accent : name is "F" or "J" ? theme.HomeKeyBg : theme.KeyBg;
-            cap.Box.BorderBrush = active ? theme.Accent : theme.KeyBorder;
+            cap.Box.Background = active ? (wrong ? theme.Error : theme.Accent) : name is "F" or "J" ? theme.HomeKeyBg : theme.KeyBg;
+            cap.Box.BorderBrush = active ? (wrong ? theme.Error : theme.Accent) : theme.KeyBorder;
             cap.Label.Foreground = active ? theme.AccentInk : theme.Text;
             if (cap.Homing != null)
                 cap.Homing.Background = active ? theme.AccentInk : theme.Secondary;
+            if (cap.Zone != null)
+                cap.Zone.Opacity = active ? 0 : (lightTheme ? 0.52 : 0.42);
         }
     }
 
     void BuildKeyboard()
     {
-        foreach (var line in new[] { "Q W E R T Y U I O P", "A S D F G H J K L ;", "Z X C V B N M , . /", "Space" })
+        var mono = new FontFamily("Cascadia Mono, JetBrains Mono, Consolas");
+        void AddModifier(StackPanel strip, string text, double width)
         {
-            var strip = new StackPanel
+            var label = new TextBlock
             {
-                Orientation = Orientation.Horizontal,
+                Text = text,
+                FontFamily = FontFamily,
+                FontSize = 11,
+                FontWeight = FontWeights.Medium,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(line[0] switch { 'A' => 28, 'Z' => 68, _ => 0 }, 0, 0, 0)
+                VerticalAlignment = VerticalAlignment.Center
             };
-            foreach (var name in line.Split(' '))
+            var box = new Border
             {
-                var label = new TextBlock
-                {
-                    Text = name == "Space" ? "" : name,
-                    FontFamily = new FontFamily("Cascadia Mono, JetBrains Mono, Consolas"),
-                    FontSize = 14,
-                    FontWeight = FontWeights.Medium,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                Border? homing = null;
-                var inner = new Grid();
-                inner.Children.Add(label);
-                if (name is "F" or "J")
-                {
-                    homing = new Border
-                    {
-                        Width = 10,
-                        Height = 2,
-                        CornerRadius = new CornerRadius(1),
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Bottom,
-                        Margin = new Thickness(0, 0, 0, 7)
-                    };
-                    inner.Children.Add(homing);
-                }
-                var box = new Border
-                {
-                    Child = inner,
-                    Width = name == "Space" ? 310 : 62,
-                    Height = 44,
-                    Margin = new Thickness(3),
-                    CornerRadius = new CornerRadius(8),
-                    BorderThickness = new Thickness(1, 1, 1, 2.5)
-                };
-                caps[name] = (box, label, homing);
-                strip.Children.Add(box);
-            }
-            Keyboard.Children.Add(strip);
+                Child = label,
+                Width = width,
+                Height = 42,
+                Margin = new Thickness(2.5),
+                CornerRadius = new CornerRadius(7),
+                BorderThickness = new Thickness(1, 1, 1, 2.5)
+            };
+            modCaps.Add((box, label));
+            strip.Children.Add(box);
         }
+
+        void AddKey(StackPanel strip, string name, double width = 52)
+        {
+            var label = new TextBlock
+            {
+                Text = name == "Space" ? "" : name,
+                FontFamily = mono,
+                FontSize = 13.5,
+                FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = name is "F" or "J" ? new Thickness(0, 0, 0, 2) : new Thickness(0)
+            };
+            Border? homing = null;
+            Border? zone = null;
+            var inner = new Grid();
+            inner.Children.Add(label);
+            if (name is "F" or "J")
+            {
+                homing = new Border
+                {
+                    Width = 10,
+                    Height = 2,
+                    CornerRadius = new CornerRadius(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Margin = new Thickness(0, 0, 0, 6)
+                };
+                inner.Children.Add(homing);
+            }
+            if (FingerZoneBrush(name) is { } zoneBrush)
+            {
+                zone = new Border
+                {
+                    Width = 14,
+                    Height = 2,
+                    CornerRadius = new CornerRadius(1),
+                    Background = zoneBrush,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Margin = new Thickness(0, 0, 0, 2)
+                };
+                inner.Children.Add(zone);
+            }
+            var box = new Border
+            {
+                Child = inner,
+                Width = width,
+                Height = 42,
+                Margin = new Thickness(2.5),
+                CornerRadius = new CornerRadius(7),
+                BorderThickness = new Thickness(1, 1, 1, 3)
+            };
+            caps[name] = (box, label, homing, zone);
+            strip.Children.Add(box);
+        }
+
+        // Row 1: Tab + QWERTYUIOP + Backspace (Total 770px)
+        var r1 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        AddModifier(r1, "Tab", 82);
+        foreach (var k in "Q W E R T Y U I O P".Split(' ')) AddKey(r1, k);
+        AddModifier(r1, "⌫", 108);
+        Keyboard.Children.Add(r1);
+
+        // Row 2: Caps + ASDFGHJKL; + Enter (Total 770px)
+        var r2 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        AddModifier(r2, "Caps", 98);
+        foreach (var k in "A S D F G H J K L ;".Split(' ')) AddKey(r2, k);
+        AddModifier(r2, "Enter", 92);
+        Keyboard.Children.Add(r2);
+
+        // Row 3: Shift + ZXCVBNM,./ + Shift (Total 770px)
+        var r3 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        AddModifier(r3, "Shift", 122);
+        foreach (var k in "Z X C V B N M , . /".Split(' ')) AddKey(r3, k);
+        AddModifier(r3, "Shift", 68);
+        Keyboard.Children.Add(r3);
+
+        // Row 4: Ctrl Win Alt + Space + Alt Fn Ctrl (Total 770px)
+        var r4 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        AddModifier(r4, "Ctrl", 72);
+        AddModifier(r4, "Win", 64);
+        AddModifier(r4, "Alt", 68);
+        AddKey(r4, "Space", 330);
+        AddModifier(r4, "Alt", 68);
+        AddModifier(r4, "Fn", 64);
+        AddModifier(r4, "Ctrl", 69);
+        Keyboard.Children.Add(r4);
     }
 
     internal async Task Probe()
@@ -760,13 +993,51 @@ public partial class MainWindow : Window
             await Send("Advance");
             await Send("Back");
             if (!Trainer.IsTest || model.State.Lesson.Stage != 14) throw new InvalidOperationException();
+            var originalSize = (Width, Height);
+            Width = MinWidth;
+            Height = MinHeight;
+            ToggleBoard();
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            UpdateLayout();
+            if (PracticeText.LineCount is < 2 or > 3 || PracticeText.ActualHeight < 85 ||
+                !TestBanner.IsVisible || !Board.IsVisible || WinClose.TranslatePoint(new Point(WinClose.ActualWidth, 0), this).X > ActualWidth + 1)
+                throw new InvalidOperationException("最小窗口下的段落或测试横幅不可见");
+            var testLesson = model.State.Lesson;
+            foreach (char c in testLesson.Text)
+            {
+                if (c.ToString() == testLesson.Focus) await Send("!");
+                await Send(c.ToString());
+            }
+            if (!WeakPractice.IsVisible || model.State.Live?.LastSummary?.WeakTarget != testLesson.Focus ||
+                !TestBanner.IsVisible || Trainer.History.Count != 0)
+                throw new InvalidOperationException("弱点入口或测试隔离失效");
+            if (preview != null) Capture(preview + ".compact.png");
+            WeakPractice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (model.State.Lesson.Mode != "专项" || model.State.Lesson.Focus != testLesson.Focus)
+                throw new InvalidOperationException("未进入弱点专项");
+            foreach (char c in model.State.Lesson.Text) await Send(c.ToString());
+            await Send("Enter");
+            if (model.State.Lesson.Mode != "渐进" || model.State.Live?.LastSummary?.WeakTarget != testLesson.Focus)
+                throw new InvalidOperationException("专项未返回原课");
+            var metrics = (Speed.Text, Accuracy.Text, Points.Text, DailyText.Text, CourseInfo.Text);
+            string nextLesson = model.State.Lesson.Text;
+            foreach (char c in nextLesson[..^1]) await Send(c.ToString());
+            if (metrics != (Speed.Text, Accuracy.Text, Points.Text, DailyText.Text, CourseInfo.Text))
+                throw new InvalidOperationException("课内指标不应随按键变化");
+            await Send(nextLesson[^1].ToString());
+            if (SpeedDelta.Text == "" || AccuracyDelta.Text == "" || PointsDelta.Text == "" ||
+                model.State.Result != null || Trainer.History.Count != 0)
+                throw new InvalidOperationException("课末涨跌或测试模式异常");
+            ToggleBoard();
+            (Width, Height) = originalSize;
+            await Dispatcher.Yield(DispatcherPriority.Background);
             await Send("Test");
             if (TestBanner.Visibility != Visibility.Collapsed || !Trainer.NeedsStart || Trainer.History.Count > 0) throw new InvalidOperationException();
             await Send("Start:6");
             if (model.State.Live?.Course?.Allowed != "eniarl") throw new InvalidOperationException();
             // B is locked at level six. Check both the brush and element opacity.
             static double Luminance(Color c) => .2126 * c.ScR + .7152 * c.ScG + .0722 * c.ScB;
-            var lockedKey = cells['b' - 'a'].Key;
+            var lockedKey = cells.Single(cell => cell.Key.Text == "B").Key;
             if (!lightTheme && (lockedKey.Opacity < 1 ||
                 lockedKey.Foreground is not SolidColorBrush ink || ink.Opacity < 1 || ink.Color.A < 255 ||
                 (Luminance(ink.Color) + .05) / (Luminance(theme.BgColor) + .05) < 4.5))
@@ -778,9 +1049,11 @@ public partial class MainWindow : Window
                 Capture(preview + ".light.png");
                 ToggleTheme();
             }
-            if (model.State.Live == null || Lane.Visibility != Visibility.Visible ||
-                Points.TranslatePoint(new Point(), this).X >= ActualWidth || Duration.TranslatePoint(new Point(), this).X >= ActualWidth)
-                throw new InvalidOperationException();
+            UpdateLayout();
+            string KeyOrder() => string.Concat(cells.Select(c => c.Key.Text));
+            if (model.State.Live == null || !StreamStage.IsVisible || PracticeText.LineCount is < 2 or > 3 ||
+                KeyOrder() != "ENIARLTOSUDYCGHPMKBWFVZXQJ" || Speed.Text != "—" || Accuracy.Text != "—" || Points.Text != "—")
+                throw new InvalidOperationException("初始练习区或解锁顺序错误");
             void EmitText(string value)
             {
                 var composition = new TextComposition(InputManager.Current, this, value);
@@ -793,28 +1066,34 @@ public partial class MainWindow : Window
             var words = model.State.Lesson.Text.Split(' ');
             if (model.State.Live.Endless || words.Length != 25) throw new InvalidOperationException();
             foreach (char c in words[0][..^1]) EmitText(c.ToString());
-            if (!dimmed) throw new InvalidOperationException();
+            if (HeatPanel.Opacity != 1 || MetricsPanel.Opacity != 1 || Speed.Text != "—" || Accuracy.Text != "—")
+                throw new InvalidOperationException("输入时外围信息发生变化");
+            var beforeError = PracticeText.CaretPosition;
             int caretBefore = model.State.Caret;
             int earned = model.State.Live!.Score;
             char expectedLast = words[0][^1];
             string wrongChar = expectedLast == 'x' ? "z" : "x";
             EmitText(wrongChar);
             EmitText(" ");
-            if (!dimmed || model.State.Caret != caretBefore || model.State.WrongKey == null || model.State.Live!.Score != earned)
+            if (PracticeText.CaretPosition != beforeError || PracticeText.Target != expectedLast || model.State.Caret != caretBefore || model.State.WrongKey == null || model.State.Live!.Score != earned)
                 throw new InvalidOperationException();
+            if (preview != null) Capture(preview + ".wrong.png");
             await Send("\b");
             if (model.State.Caret != caretBefore || model.State.WrongKey != null || model.State.Live!.Score != earned)
                 throw new InvalidOperationException();
             EmitText(expectedLast.ToString());
-            if (!model.State.ExpectingSpace) throw new InvalidOperationException();
+            if (!model.State.ExpectingSpace || PracticeText.Target != '·') throw new InvalidOperationException();
+            if (preview != null) Capture(preview + ".space.png");
             EmitText(" ");
             if (model.State.Index != 1 || model.State.Typed != "") throw new InvalidOperationException();
             await Send("Pause");
-            if (dimmed) throw new InvalidOperationException();
+            if (!PauseCard.IsVisible) throw new InvalidOperationException();
             if (preview != null) Capture(preview + ".paused.png");
             await Send("Resume");
             foreach (char c in string.Join(" ", words.Skip(1))) await Send(c.ToString());
-            if (model.State.Result == null || model.State.Live?.Summary == null || !SummaryCard.IsVisible || Trainer.History.Count != 1)
+            if (model.State.Result != null || model.State.Live?.LastSummary == null || !SummaryStrip.IsVisible ||
+                Trainer.History.Count != 1 || model.State.Index != 0 || model.State.Caret != 0 ||
+                Speed.Text == "—" || Accuracy.Text == "—" || Points.Text == "—")
                 throw new InvalidOperationException();
             if (preview != null) Capture(preview + ".summary.png");
             SummaryAnalysis.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -835,20 +1114,34 @@ public partial class MainWindow : Window
             if (selectedKeys != "q") throw new InvalidOperationException();
             SetHistoryPage(false);
             Overlay.Visibility = Visibility.Collapsed;
-            await Send("Next");
             if (model.State.Result != null || model.State.Live?.TodayLessons != 1)
                 throw new InvalidOperationException();
+            await Send("连续");
+            UpdateLayout();
+            if (KeyOrder() != "ABCDEFGHIJKLMNOPQRSTUVWXYZ" || PracticeText.LineCount is < 2 or > 3)
+                throw new InvalidOperationException("全键模式布局错误");
+            await Send("Endless");
+            foreach (char c in model.State.Lesson.Text) await Send(c.ToString());
+            if (PracticeText.Target != '·' || !model.State.ExpectingSpace)
+                throw new InvalidOperationException("无限流词组缺少末尾空格");
+            await Send(" ");
+            if (model.State.Result != null || model.State.Index != 0 || model.State.Live!.TodayLessons != 1)
+                throw new InvalidOperationException("无限流切换错误");
             await Send("指法");
+            if (Accuracy.Text != "—" || AccuracyDelta.Text != "") throw new InvalidOperationException();
             foreach (char c in model.State.Lesson.Text)
             {
                 var composition = new TextComposition(InputManager.Current, this, c.ToString());
                 RaiseEvent(new TextCompositionEventArgs(InputManager.Current.PrimaryKeyboardDevice, composition)
                 { RoutedEvent = TextCompositionManager.PreviewTextInputEvent });
             }
+            // The asynchronous input handler still has to refresh the view
+            // after the writer clears Saving.
             while (Trainer.Saving) await Task.Delay(10);
+            await Dispatcher.Yield(DispatcherPriority.Background);
             if (!Prompt.Text.Contains("本轮完成") || !Guide.Text.Contains("复测"))
-                throw new InvalidOperationException();
-            if (model.State.Result?.Accuracy != 1 || Trainer.History.Count != 2) throw new InvalidOperationException();
+                throw new InvalidOperationException($"指法结算异常：{Prompt.Text} / {Guide.Text}");
+            if (model.State.Result?.Accuracy != 1 || Trainer.History.Count != 3) throw new InvalidOperationException();
             await Send("英文");
             await Send("Export");
             if (model.State.Lesson.Mode != "英文" || !System.IO.File.Exists(System.IO.Path.Combine(Trainer.DirectoryPath, "Reports", "weekly.md")))

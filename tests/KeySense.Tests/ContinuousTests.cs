@@ -25,7 +25,7 @@ public class ContinuousTests
         for(int i=0;i<skipped;i++) await t.Dispatch("Skip");
         foreach(char c in string.Join(" ",t.Read().Lesson.Text.Split(' ').Skip(skipped)))
             await t.Dispatch(c.ToString());
-        Assert.Equal(expected,t.Read().Live!.Summary!.TodayLessons);
+        Assert.Equal(expected,t.Read().Live!.LastSummary!.TodayLessons);
         Assert.Equal(expected,Start(false).Read().Live!.TodayLessons);
         Assert.Single(t.History);
     }
@@ -227,26 +227,112 @@ public class ContinuousTests
             await t.Dispatch(c.ToString());
         }
         var done1=t.Read();
-        Assert.NotNull(done1.Result);
-        Assert.NotNull(done1.Live!.Summary);
+        Assert.Null(done1.Result);
+        Assert.NotEqual(text1,done1.Lesson.Text);
+        Assert.Equal(0,done1.Index);
+        Assert.False(done1.Live!.Started);
+        Assert.Equal(0,done1.Live.Score);
+        Assert.Null(done1.Live.LastSummary?.ScoreDelta);
+        Assert.Null(done1.Live.LastSummary?.WeakTarget);
+        Assert.NotNull(done1.Live!.LastSummary);
         Assert.Equal(1,done1.Live.TodayLessons);
-        Assert.Null(done1.Live.Summary!.WpmDelta);
-        Assert.Null(done1.Live.Summary.AccuracyDelta);
+        Assert.Null(done1.Live.LastSummary!.WpmDelta);
+        Assert.Null(done1.Live.LastSummary.AccuracyDelta);
 
-        await t.Dispatch("Enter");
-        Assert.Null(t.Read().Result);
+        Assert.Equal(done1.Live.LastSummary,Start(false).Read().Live!.LastSummary);
         Assert.Equal(1,t.Read().Live!.TodayLessons);
         string text2=t.Read().Lesson.Text;
-        foreach(char c in text2)
+        await t.Dispatch(text2[..1]);
+        Assert.Equal(text2[..1],t.Read().Typed);
+        Assert.Same(done1.Live.LastSummary,t.Read().Live!.LastSummary);
+        await t.Dispatch("#");
+        foreach(char c in text2[1..])
         {
             clock.Ms+=150;
             await t.Dispatch(c.ToString());
         }
         var done2=t.Read();
-        Assert.NotNull(done2.Result);
+        Assert.Null(done2.Result);
+        Assert.Equal(t.History[0].Score-t.History[1].Score,done2.Live!.LastSummary!.ScoreDelta);
+        Assert.Equal(t.History[0].Wpm-t.History[1].Wpm,done2.Live.LastSummary.WpmDelta);
+        Assert.Equal(t.History[0].Accuracy-t.History[1].Accuracy,done2.Live.LastSummary.AccuracyDelta);
         Assert.Equal(2,done2.Live!.TodayLessons);
-        Assert.True(done2.Live.Summary!.WpmDelta>0);
-        Assert.NotNull(done2.Live.Summary.AccuracyDelta);
+        Assert.True(done2.Live.LastSummary!.WpmDelta>0);
+        Assert.True(done2.Live.LastSummary.AccuracyDelta<0);
+    }
+
+    [Fact] public async Task PendingLessonWritesRetryInOrderWithoutLosingNewInput()
+    {
+        var store=new TestStore{Fail=true};
+        var t=new Trainer(store,clock,new Random(23));
+        await t.Dispatch("Start:6");
+        async Task Finish()
+        {
+            foreach(char c in t.Read().Lesson.Text) await t.Dispatch(c.ToString());
+        }
+        var first=Finish();
+        var second=Finish();
+        var text=t.Read().Lesson.Text;
+        try
+        {
+            Assert.False(first.IsCompleted);
+            Assert.False(second.IsCompleted);
+            Assert.False(t.Saving);
+            Assert.Null(t.Read().Result);
+            Assert.Equal(2,t.History.Count);
+            await t.Dispatch(text[..1]);
+            Assert.Equal(text[..1],t.Read().Typed);
+        }
+        finally { store.Gate.Set(); }
+        await Task.WhenAll(first,second);
+        Assert.True(t.Unsaved);
+        var summary=t.Read().Live!.LastSummary;
+        store.Fail=false;
+        await t.Dispatch("Retry");
+        Assert.False(t.Unsaved);
+        Assert.Equal(t.History.Reverse().Select(r=>r.Id),store.Rows.Select(r=>r.Id));
+        Assert.Equal(2,t.Read().Live!.TodayLessons);
+        Assert.Same(summary,t.Read().Live!.LastSummary);
+        Assert.Equal(text[..1],t.Read().Typed);
+        foreach(char c in text[1..]) await t.Dispatch(c.ToString());
+        await t.Dispatch("End");
+        Assert.Equal(3,store.Rows.Count);
+        Assert.Equal(3,store.Rows.Select(r=>r.Id).Distinct().Count());
+    }
+
+    [Fact] public async Task WeakKeyOpensPracticeAndReturnsToTheSameMode()
+    {
+        var t=Start(false);
+        string target=t.Read().Lesson.Focus;
+        foreach(char c in t.Read().Lesson.Text)
+        {
+            clock.Ms+=200;
+            if(c.ToString()==target) await t.Dispatch("!");
+            await t.Dispatch(c.ToString());
+        }
+        var summary=t.Read().Live!.LastSummary!;
+        Assert.Equal(target,summary.WeakTarget);
+        await t.Dispatch("Practice:"+summary.WeakTarget);
+        Assert.Equal("专项",t.Read().Lesson.Mode);
+        Assert.All(t.Read().Lesson.Text.Split(' '),w=>Assert.Contains(target,w));
+        foreach(char c in t.Read().Lesson.Text) await t.Dispatch(c.ToString());
+        await t.Dispatch("Enter");
+        Assert.Equal("连续",t.Read().Lesson.Mode);
+        Assert.Equal(summary,t.Read().Live!.LastSummary);
+        Assert.Equal(2,t.History.Count);
+    }
+
+    [Fact] public async Task SkipRetainsOnlyTheTypedPrefixUntilNextLesson()
+    {
+        var t=Start(false);
+        await t.Dispatch(t.Read().Word[..1]);
+        var before=t.Read().Live!;
+        await t.Dispatch("Skip");
+        Assert.Empty(before.SkippedPrefixes);
+        Assert.Equal(1,t.Read().Live!.SkippedPrefixes[0]);
+        for(int i=1;i<25;i++) await t.Dispatch("Skip");
+        Assert.Empty(t.Read().Live!.SkippedPrefixes);
+        Assert.False(t.Read().Live!.LastSummary!.Counted);
     }
 
     [Fact] public async Task EndBeforeTypingEndsViewWithoutSavingEmptyRound()
