@@ -22,8 +22,8 @@
   <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#1E222D"/>
   <SolidColorBrush x:Key="BorderBrush" Color="#252A36"/>
   <SolidColorBrush x:Key="TextBrush" Color="#EBEEF3"/>
-  <SolidColorBrush x:Key="SecondaryBrush" Color="#8C95A6"/>
-  <SolidColorBrush x:Key="MutedBrush" Color="#4E5666"/>
+  <SolidColorBrush x:Key="SecondaryBrush" Color="#ADB8C9"/>
+  <SolidColorBrush x:Key="MutedBrush" Color="#8895A8"/>
   <SolidColorBrush x:Key="AccentBrush" Color="#E6B86A"/>
   <SolidColorBrush x:Key="AccentInkBrush" Color="#12141A"/>
   <SolidColorBrush x:Key="AccentSoftBrush" Color="#292318"/>
@@ -509,8 +509,8 @@
        </Border.Effect>
       </Border>
      </Canvas>
-     <Border Name="LeftFade" Width="110" HorizontalAlignment="Left" IsHitTestVisible="False"/>
-     <Border Name="RightFade" Width="110" HorizontalAlignment="Right" IsHitTestVisible="False"/>
+     <Border Name="LeftFade" HorizontalAlignment="Left" IsHitTestVisible="False"/>
+     <Border Name="RightFade" HorizontalAlignment="Right" IsHitTestVisible="False"/>
     </Grid>
 
     <Grid VerticalAlignment="Center" Margin="0,118,0,0" MaxWidth="860">

@@ -764,6 +764,13 @@ public partial class MainWindow : Window
             if (TestBanner.Visibility != Visibility.Collapsed || !Trainer.NeedsStart || Trainer.History.Count > 0) throw new InvalidOperationException();
             await Send("Start:6");
             if (model.State.Live?.Course?.Allowed != "eniarl") throw new InvalidOperationException();
+            // B is locked at level six. Check both the brush and element opacity.
+            static double Luminance(Color c) => .2126 * c.ScR + .7152 * c.ScG + .0722 * c.ScB;
+            var lockedKey = cells['b' - 'a'].Key;
+            if (!lightTheme && (lockedKey.Opacity < 1 ||
+                lockedKey.Foreground is not SolidColorBrush ink || ink.Opacity < 1 || ink.Color.A < 255 ||
+                (Luminance(ink.Color) + .05) / (Luminance(theme.BgColor) + .05) < 4.5))
+                throw new InvalidOperationException("深色主题未解锁字母的对比度不足");
             if (preview != null)
             {
                 Capture(preview);

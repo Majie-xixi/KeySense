@@ -42,6 +42,7 @@ public partial class MainWindow
     {
         theme = lightTheme ? ThemePalette.Light : ThemePalette.Dark;
         theme.ApplyTo(Resources);
+        LeftFade.Width = RightFade.Width = lightTheme ? 110 : 32;
         LeftFade.Background = theme.CreateEdgeFade(fromLeft: true);
         RightFade.Background = theme.CreateEdgeFade(fromLeft: false);
         LaneCaret.Background = theme.Accent;
@@ -287,7 +288,7 @@ public partial class MainWindow
             bar.Width = locked ? 0 : 18 * level / 100d;
 
             key.Foreground = target ? theme.Accent : color;
-            key.Opacity = locked ? 0.45 : 1.0;
+            key.Opacity = locked && lightTheme ? 0.45 : 1.0;
             frame.Background = target ? theme.AccentSoft : Brushes.Transparent;
             frame.BorderBrush = Brushes.Transparent;
             frame.BorderThickness = new Thickness(0);
