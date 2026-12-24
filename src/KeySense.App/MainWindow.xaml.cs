@@ -775,7 +775,7 @@ public partial class MainWindow : Window
             string wrongChar = expectedLast == 'x' ? "z" : "x";
             EmitText(wrongChar);
             EmitText(" ");
-            if (dimmed || model.State.Caret != caretBefore || model.State.WrongKey == null || model.State.Live!.Score != earned)
+            if (!dimmed || model.State.Caret != caretBefore || model.State.WrongKey == null || model.State.Live!.Score != earned)
                 throw new InvalidOperationException();
             await Send("\b");
             if (model.State.Caret != caretBefore || model.State.WrongKey != null || model.State.Live!.Score != earned)

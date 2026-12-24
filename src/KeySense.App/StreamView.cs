@@ -18,7 +18,10 @@ public partial class MainWindow
     string lastAnnouncement = "";
     WindowState priorWindow;
     // Purely visual inactivity debounce, independent of the training clock.
-    readonly DispatcherTimer reveal = new() { Interval = TimeSpan.FromMilliseconds(1600) };
+    readonly DispatcherTimer reveal = new() { Interval = TimeSpan.FromMilliseconds(2200) };
+    readonly TranslateTransform laneMotion = new();
+    Snapshot? lastFrame;
+    string normalGuide = "";
     readonly BlurEffect pauseBlur = new() { Radius = 7 };
     bool dimmed;
     int lastWrongPulse;
@@ -71,30 +74,27 @@ public partial class MainWindow
     void DimHeader()
     {
         if (model.State is not { Live: not null, Result: null, Paused: false, Idle: false } ||
-            model.State.WrongKey != null || Overlay.IsVisible || Trainer.Unsaved) return;
+            Overlay.IsVisible || Trainer.Unsaved) return;
         reveal.Stop();
         reveal.Start();
         if (dimmed) return;
         dimmed = true;
-        Fade(Navigation, .20);
-        Fade(HistoryButton, .20);
-        Fade(Trial, .20);
-        Fade(ThemeToggle, .20);
-        Fade(Daily, .22);
-        Fade(MetricsPanel, .45);
-        Fade(HeatPanel, .48);
-        Fade(BottomBar, .24);
-        Fade(LessonProgressPanel, .55);
+        UpdateGuide(model.State, model.State.Live!);
+        foreach (var item in surroundings) Fade(item, 0);
         Fade(TestBanner, .65);
     }
+
+    UIElement[] surroundings => [Navigation, HistoryButton, Trial, ThemeToggle, Daily,
+        MetricsPanel, HeatPanel, BottomBar, LessonProgressPanel];
 
     void RestoreHeader()
     {
         if (!dimmed) return;
         reveal.Stop();
         dimmed = false;
-        foreach (var item in new UIElement[] { Navigation, HistoryButton, Trial, ThemeToggle, Daily, MetricsPanel, HeatPanel, BottomBar, LessonProgressPanel, TestBanner })
-            Fade(item, 1);
+        Guide.Text = normalGuide;
+        foreach (var item in surroundings) Fade(item, 1);
+        Fade(TestBanner, 1);
     }
 
     static void Fade(UIElement item, double target) => item.BeginAnimation(OpacityProperty,
@@ -102,6 +102,7 @@ public partial class MainWindow
 
     void InitializeStreamView()
     {
+        StreamText.RenderTransform = LaneCaret.RenderTransform = laneMotion;
         reveal.Tick += (_, _) => RestoreHeader();
         Lane.SizeChanged += (_, _) => Render();
         Track.SizeChanged += (_, _) =>
@@ -251,7 +252,12 @@ public partial class MainWindow
         if (showSummary) Next.Visibility = Visibility.Collapsed;
         EndRun.Visibility = Show(stream && s.Result == null);
         EndRun.Content = live?.Endless == true ? "结束结算" : "结束本课";
-        if (!active || s.Idle || s.WrongKey != null || Trainer.Unsaved) RestoreHeader();
+        if (!active || s.Idle || Trainer.Unsaved)
+        {
+            RestoreHeader();
+            lastFrame = null;
+            laneMotion.BeginAnimation(TranslateTransform.XProperty, null);
+        }
         Guide.HorizontalAlignment = stream ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         Guide.Margin = new Thickness(0);
         if (live == null) return false;
@@ -430,6 +436,19 @@ public partial class MainWindow
         double caretX = Lane.ActualWidth > 0 ? Math.Round(Lane.ActualWidth * 0.28) : 280;
         Canvas.SetLeft(LaneCaret, caretX - 4);
         Canvas.SetLeft(StreamText, caretX - (prior.Length + s.Caret) * glyph.Width);
+        if (SystemParameters.ClientAreaAnimation && lastFrame is { } before &&
+            ((before.Lesson == s.Lesson && before.Index == s.Index && s.Caret == before.Caret + 1) ||
+             (before.ExpectingSpace && s.Caret == 0 &&
+              (s.Index == before.Index + 1 || (live.Endless && s.Index == 0 && before.Index > 0)))))
+        {
+            var offset = Math.Min(laneMotion.X + glyph.Width, glyph.Width * 1.5);
+            laneMotion.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(offset, 0, TimeSpan.FromMilliseconds(74))
+                {
+                    DecelerationRatio = 1, FillBehavior = FillBehavior.Stop
+                });
+        }
+        lastFrame = s.Paused || s.Idle ? null : s;
 
         if (s.WrongPulse != lastWrongPulse)
         {
@@ -445,8 +464,17 @@ public partial class MainWindow
         string next = s.ExpectingSpace ? "Space" : s.Word[s.Caret].ToString().ToUpperInvariant();
         Highlight(next);
         Guide.Foreground = s.Hint != "" ? theme.Error : theme.Secondary;
-        Guide.Text = s.Idle ? "已自动暂停，继续输入即可恢复" :
+        normalGuide = s.Idle ? "已自动暂停，继续输入即可恢复" :
             s.Hint != "" ? $"{s.Hint}  ·  目标 {next}" :
             s.ExpectingSpace ? "按空格继续" : $"{FingerName(next)}  ·  {next}";
+        UpdateGuide(s, live);
+    }
+
+    void UpdateGuide(Snapshot s, LiveStats live)
+    {
+        Guide.Text = !dimmed || s.WrongKey != null || s.Hint != "" || boardOpen ? normalGuide :
+            live.Course is { Focus.Length: > 0 } course
+                ? $"{course.Focus.ToUpperInvariant()} 熟练度 {live.Heat[course.Focus[0] - 'a']}%   ·   连击 {live.Streak}"
+                : $"连击 {live.Streak}";
     }
 }

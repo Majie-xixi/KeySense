@@ -25,11 +25,38 @@ public class ProgressiveTests
                 Assert.Equal(25,text.Split(' ').Length);
                 Assert.All(raw,c=>Assert.Contains(c,Order[..n]));
                 Assert.InRange(raw.Count(c=>c==Order[n-1])/(double)raw.Length,.30,.40);
+                var words=text.Split(' ');
+                Assert.All(words.Zip(words.Skip(1)),pair=>Assert.NotEqual(pair.First,pair.Second));
+                if(n==6)
+                {
+                    Assert.True(words.Distinct().Count()>=12);
+                    Assert.Contains("line",words);
+                    Assert.Contains("linen",words);
+                    Assert.DoesNotContain("rani",words);
+                }
                 if(n<=10) Assert.All(text.Split(' '),w=>Assert.InRange(w.Length,3,5));
                 Assert.DoesNotContain("quququ",text);
             }
         }
     }
+    [Theory]
+    [InlineData(5)]
+    [InlineData(100)]
+    public void ReviewMaterialsKeepFocusDensity(int count)
+    {
+        var db=new Store(root,clock);
+        File.WriteAllText(Path.Combine(root,"Config","algorithm.json"),$"{{\"lessonWords\":{count}}}");
+        foreach(char focus in Order)
+        {
+            int level=Math.Max(6,Order.IndexOf(focus)+1);
+            db.Course=new CourseState(level,focus.ToString(),Fresh:false);
+            var words=Open().Read().Lesson.Text.Split(' ');
+            Assert.Equal(count,words.Length);
+            var raw=string.Concat(words);
+            Assert.InRange(raw.Count(c=>c==focus)/(double)raw.Length,.30,.40);
+        }
+    }
+
     [Fact] public async Task UnlockAndRetain()
     {
         var t=Open();

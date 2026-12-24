@@ -88,69 +88,59 @@ internal sealed class ProgressiveCourse
         view=null;
     }
 
+    // Keep this separate from Coach's persisted vocabulary offsets.
+    static readonly string[] CourseWords=Coach.Vocabulary.Concat("""
+        air are ear era ran nil ill inn lean line near rail rain real rear rare eel ale lane liar nine reel alien learn
+        lie all nail lain lair linen rile linear inner tall tell till tent tint tilt title trail train treat neat rent
+        rate tail late net ten tin tan let lit tie tea eat ate toe oat not ton too tot oil one onto tone tool loan lone
+        iron root note noon total sit set sea see sat sir seal sale sail rise rest less loss list soil soon star stone
+        run sun nut use out our urn unit tune turn true rule user sure suit usual add did end red den dad odd lid led sad
+        read need seed lead deal sand side send dry day dye yes yet try year yarn only tiny easy stay yard daily early
+        cut cat can car cry ice act ace arc city nice care race rice coast clear class clean close
+        age ago get got leg log gas gel gem egg gig gag gear green great glass grass gold stage
+        hen her him hot hop hug hat hit the his here hand hear high home heart house light
+        mad mud men man arm aim map mom sum time name mine main mean more meet moon room small
+        pen pin pan pet pot top tap pup pop pipe paper apple step stop
+        kid kit ask sky ink oak elk ski key kick keep look book cook deck lock rock took king kite lake
+        bad bag bed big bus bib bob baby best bird blue boat ball back bring black bread
+        wet win way won now low row saw new own wow water when where know week wind white write
+        few far for fun fit fat fan fin fly fog off fee free life find five fire first fast feel food after
+        van vet via vow ivy eve vivid valve serve seven give gave have love move save very even ever live
+        zip zoo zap zen zig zag fizz buzz jazz fuzz dizzy fuzzy pizza freeze puzzle zero zone size dozen
+        box fox six mix fix tax wax axe max fax vex next text exit exam taxi extra pixel flex
+        qua qat qis suq quit quiz quip quad quay quid quill quest quick quiet equal queen query
+        quilt quake queue quote square quota quack quell quail quart quite quality liquid unique squeeze
+        jam jar jet job joy jog jaw jay jug jot jig jab joke join jump just jury jade jolt judge juice enjoy major object
+        """.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries)).Distinct().ToArray();
+
     public Lesson Generate(string previous,int count=25,bool trailingSpace=false)
     {
         int max=State.Level<11?5:State.Level<19?6:8;
-        int min=max-2;
         var available=Allowed;
-        char focus=Focus;
-        var exclude=previous.Split(' ').ToHashSet();
-        if(focus=='q')
+        // Every focus has three-letter words with one hit. Each remaining slot
+        // can therefore absorb two tenths of a hit above the 40% limit.
+        var pool=CourseWords.Where(w=>w.Length>=3 && w.Length<=max && w.All(available.Contains))
+            .Select(w=>(Word:w,Hits:w.Count(c=>c==Focus))).ToArray();
+        rng.Shuffle(pool);
+        var recent=previous.Split(' ',StringSplitOptions.RemoveEmptyEntries).TakeLast(25).ToList();
+        string[] items=new string[count];
+        int hits=0, letters=0;
+        for(int i=0;i<count;i++)
         {
-            // Two qu syllables per six letters keep the rare key near one third.
-            var realQ=new[]{"quick","quiet","queen","quest","quilt","query","quake","queue","quote","equal","square","quota","quack","quell","quail","quart"};
-            rng.Shuffle(realQ);
-            int realCount=Math.Max(2,count/7);
-            var blends=(from a in "aeio" from b in "aeio" select $"qu{a}qu{b}")
-                .Concat(from a in "aeio" from c in "nrst" select $"{c}qu{a}qu")
-                .ToArray();
-            rng.Shuffle(blends);
-            var chosen=realQ.Where(w=>!exclude.Contains(w)).Take(realCount).ToList();
-            chosen.AddRange(blends.OrderBy(w=>exclude.Contains(w)).Take(Math.Max(0,count-chosen.Count)));
-            return Build(chosen.ToArray(),trailingSpace);
-        }
-        int targetReal=Math.Max(2,count/5);
-        var real=Coach.Vocabulary.Concat(["air","are","ear","era","ill","inn","lean","line","near","rail","rain","real","rear","rare","eel","ale","lane","liar","nine","reel","alien","learn"])
-            .Where(w=>w.Length>=min && w.Length<=max && w.All(available.Contains) &&
-                w.Count(c=>c==focus)<=1 && !exclude.Contains(w)).Distinct().ToArray();
-        rng.Shuffle(real);
-        var words=real.Take(targetReal).ToList();
-        int letters=words.Sum(w=>w.Length), hits=words.Sum(w=>w.Count(c=>c==focus));
-        var vowels=available.Where(c=>"aeiou".Contains(c) && c!=focus).ToArray();
-        var consonants=available.Where(c=>!"aeiouq".Contains(c) && c!=focus).ToArray();
-        bool vowel="aeiou".Contains(focus);
-        while(words.Count<count)
-        {
-            int length=rng.Next(min,max+1);
-            int targetHits=Math.Clamp((int)Math.Round((letters+length)*.35)-hits,1,(length+1)/2);
-            string word="";
-            for(int attempt=0;attempt<25;attempt++)
+            var choice=pool.Where(p=>
             {
-                bool first=targetHits>length/2 || rng.Next(2)==0;
-                var slots=Enumerable.Range(0,length).Where(i=>i%2==(first?0:1)).ToArray();
-                rng.Shuffle(slots);
-                char[] chars=new char[length];
-                for(int i=0;i<length;i++)
-                {
-                    var choices=((i%2==0)==first)==vowel?vowels:consonants;
-                    chars[i]=choices[rng.Next(choices.Length)];
-                }
-                foreach(int i in slots.Take(targetHits))
-                {
-                    chars[i]=focus;
-                }
-                word=new string(chars);
-                if(!exclude.Contains(word) && !words.Contains(word)) break;
-            }
-            words.Add(word);
-            letters+=length;hits+=targetHits;
+                int total=letters+p.Word.Length;
+                int score=10*(hits+p.Hits);
+                return score>=3*total && score<=4*total+2*(count-i-1);
+            }).MinBy(p=>(
+                recent.LastIndexOf(p.Word),
+                Math.Abs(100*(hits+p.Hits)-37*(letters+p.Word.Length))));
+            items[i]=choice.Word;
+            hits+=choice.Hits;
+            letters+=choice.Word.Length;
+            recent.Add(choice.Word);
+            if(recent.Count>25) recent.RemoveAt(0);
         }
-        return Build(words.ToArray(),trailingSpace);
-    }
-
-    Lesson Build(string[] items,bool trailingSpace=false)
-    {
-        rng.Shuffle(items);
         var text=string.Join(' ',items);
         return new("渐进",text,Focus:State.Focus,Stage:State.Level,Reason:"渐进训练",
             MaterialId:Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16],
