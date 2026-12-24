@@ -10,6 +10,8 @@ internal sealed class Continuous
     readonly Random random;
     readonly bool endless;
     Round? prevRound;
+    // Only a fresh boundary has a keyboard review. Never restore it from history.
+    Round? keyboardReview;
     LessonSummary? lastSummary;
     LessonBaseline baseline;
     readonly int lessonWords;
@@ -90,6 +92,7 @@ internal sealed class Continuous
 
     void HandleChar(string focus,CharEvent ev)
     {
+        keyboardReview=null;
         Started=true;
         long stamp=completedMs+ev.ElapsedMs;
         while(speedHits.Count>0 && speedHits.Peek()<=stamp-30000) speedHits.Dequeue();
@@ -192,7 +195,7 @@ internal sealed class Continuous
         var live=new LiveStats(points,streak,best,todayMs,settings.DailyMinutes,(int[])(course?.Heat??heat).Clone(),
             upcoming.Text,words,previousBest,days,baseline,daily.GetValueOrDefault(today),skippedPrefixes,Started,
             attempts.Count,hits,course?.View(),Endless:endless,LessonWords:lessonWords,
-            TodayLessons:TodayLessons,LastSummary:lastSummary);
+            TodayLessons:TodayLessons,LastSummary:lastSummary,KeyboardReview:keyboardReview);
         return s with {Live=live,ActiveMs=ms,
             Wpm=ms<1000?0:speedCount*12000d/Math.Min(30000,ms),
             Accuracy=attempts.Count==0?0:hits/(double)attempts.Count,
@@ -204,6 +207,7 @@ internal sealed class Continuous
         if(ended!=null) return null;
         var before=current.Read();
         bool stop=action=="End";
+        if(stop) keyboardReview=null;
         if(stop && !Started)
         {
             current.Send(new("End"));
@@ -228,6 +232,7 @@ internal sealed class Continuous
             Started=true;
             if(action=="Skip")
             {
+                keyboardReview=null;
                 streak=0;
                 skippedPrefixes=new Dictionary<int,int>(skippedPrefixes) { [before.Index]=before.Caret };
             }
@@ -299,6 +304,8 @@ internal sealed class Continuous
         }
         segmentBest=0;
         current=nextSession;
-        return record with {Settlement=lastSummary};
+        var completed=record with {Settlement=lastSummary};
+        keyboardReview=completed.Keys.Count>0?completed:null;
+        return completed;
     }
 }

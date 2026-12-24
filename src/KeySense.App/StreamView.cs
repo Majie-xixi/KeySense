@@ -59,6 +59,7 @@ public partial class MainWindow
         {
             BrandLabel.Visibility = Show(ActualWidth >= 940);
             Board.MaxHeight = Math.Clamp(Workspace.ActualHeight - 424, 68, 164);
+            ResizeReview(Board.MaxHeight < 128);
         };
         Track.SizeChanged += (_, _) =>
         {
@@ -71,8 +72,8 @@ public partial class MainWindow
             StartLevel.SelectedIndex = 0;
         }
         VersionLabel.Text = $"F11 全屏 · v{typeof(App).Assembly.GetName().Version?.ToString(3)}";
-        try { boardOpen = File.Exists(BoardPreference) && File.ReadAllText(BoardPreference).Trim() == "1"; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { boardOpen = false; }
+        try { boardOpen = !File.Exists(BoardPreference) || File.ReadAllText(BoardPreference).Trim() != "0"; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { boardOpen = true; }
         try { lightTheme = File.Exists(ThemePreference) && File.ReadAllText(ThemePreference).Trim() == "light"; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { lightTheme = false; }
 
@@ -154,6 +155,12 @@ public partial class MainWindow
             : $"{live.TodayLessons} / {live.DailyMinutes} 课   ·   {ms / 60000:00}:{ms / 1000 % 60:00}";
     }
 
+    void UpdateWeakPracticeButton(string? target)
+    {
+        WeakPractice.Visibility = Show(target != null);
+        WeakPractice.Content = target != null ? $"练此弱点  {Route(target)}" : "";
+    }
+
     void RenderSummary(LiveStats live)
     {
         var sum = live.LastSummary;
@@ -174,8 +181,7 @@ public partial class MainWindow
         AccuracyDelta.ToolTip = "与前一次相比，首击准确率变化的百分点";
         Delta(PointsDelta, sum?.ScoreDelta, "+0;-0;0");
 
-        WeakPractice.Visibility = Show(sum?.WeakTarget != null);
-        WeakPractice.Content = sum?.WeakTarget is { } target ? $"练此弱点  {Route(target)}" : "";
+        UpdateWeakPracticeButton(reviewPracticeTarget ?? sum?.WeakTarget);
         SummaryBadgeText.Text = sum?.Announcement switch
         {
             "解锁" => $"解锁新键 {sum.NextFocus.ToUpperInvariant()}",
@@ -272,6 +278,7 @@ public partial class MainWindow
         StreamGuide.Foreground = s.Hint != "" ? theme.Error : theme.Secondary;
         StreamGuide.Text = s.Idle ? "已自动暂停，继续输入即可恢复" :
             s.Hint != "" ? $"{s.Hint}  ·  目标 {next}" : !boardOpen ? "" :
+            ReviewDeck.Visibility == Visibility.Visible ? $"下方为{(live.Endless ? "上一组" : "上一课")}分析   ·   输入 {next} 继续" :
             s.ExpectingSpace ? "按空格继续" : $"{FingerName(next)}  ·  {next}";
         return true;
     }

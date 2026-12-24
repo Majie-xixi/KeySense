@@ -7,6 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace KeySense.App;
 
+// Give the off-screen smoke lesson reproducible key intervals without sleeping.
+internal sealed class SmokeClock : TimeProvider
+{
+    public long Milliseconds { get; set; }
+    public override long TimestampFrequency => 1000;
+    public override long GetTimestamp() => Milliseconds;
+}
+
 public partial class App : Application
 {
     SingleInstance? instance;
@@ -70,19 +78,20 @@ public partial class App : Application
         try
         {
             var version=typeof(App).Assembly.GetName().Version?.ToString(3)??"0.0.0";
-            var services=new ServiceCollection().AddSingleton(TimeProvider.System)
+            var smokeClock=e.Args.Contains("--smoke")?new SmokeClock():null;
+            var services=new ServiceCollection().AddSingleton(smokeClock??TimeProvider.System)
                 .AddSingleton<IStore>(sp=>new Store(root,sp.GetRequiredService<TimeProvider>()))
                 .AddSingleton<IUpdater>(_=>new GitHubUpdater(root,version))
                 .AddSingleton<ITrainer,Trainer>()
                 .AddSingleton<PracticeModel>().AddSingleton<MainWindow>().BuildServiceProvider();
             var view=services.GetRequiredService<MainWindow>();
-            if(e.Args.Contains("--smoke"))
+            if(smokeClock!=null)
             {
                 view.ShowActivated=false;
                 view.ShowInTaskbar=false;
                 view.WindowStartupLocation=WindowStartupLocation.Manual;
                 view.Left=-15000;
-                view.Loaded+=async (_,_)=>await view.Probe();
+                view.Loaded+=async (_,_)=>await view.Probe(smokeClock);
             }
             view.Show();
             instance?.Listen(view);

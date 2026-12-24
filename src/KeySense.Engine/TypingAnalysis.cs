@@ -30,6 +30,13 @@ public sealed class TypingAnalysis
     public Dictionary<string,int> Difficult {get;}=[];
     public KeyMeasure Total {get;}=new();
 
+    // A recommended pair may have only two samples. Keep it in view on the round map.
+    public IEnumerable<string> SlowPairs(string? weakTarget=null)=>Pairs.OrderByDescending(p=>p.Key==weakTarget)
+        .ThenByDescending(p=>p.Value.Samples>=3).ThenByDescending(p=>p.Value.Mean).Select(p=>p.Key);
+    public IEnumerable<string> CommonConfusions()=>Confusions.OrderByDescending(p=>p.Value).Select(p=>p.Key);
+
+    public TypingAnalysis(Round round):this([round],DateTime.MinValue,DateTime.MaxValue) {}
+
     public TypingAnalysis(IEnumerable<Round> rounds,DateTime from,DateTime until)
     {
         foreach(var r in rounds)

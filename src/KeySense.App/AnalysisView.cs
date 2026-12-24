@@ -97,9 +97,9 @@ public partial class MainWindow
         bool legacy=layer==Layer.键对 && a.Pairs.Count==0;
         var top=layer switch
         {
-            Layer.误触=>a.Confusions.OrderByDescending(p=>p.Value).Select(p=>p.Key),
+            Layer.误触=>a.CommonConfusions(),
             Layer.键对 when legacy=>a.Difficult.OrderByDescending(p=>p.Value).Select(p=>p.Key),
-            Layer.键对=>a.Pairs.OrderByDescending(p=>p.Value.Samples>=3).ThenByDescending(p=>p.Value.Mean).Select(p=>p.Key),
+            Layer.键对=>a.SlowPairs(),
             _=>Enumerable.Empty<string>()
         };
         var paths=top.Take(5).ToArray();
@@ -126,11 +126,19 @@ public partial class MainWindow
         SelectKeys(selectedKeys);
     }
 
-    void DrawKeys()
+    enum MapLayout { History, Review, ShortReview }
+
+    IEnumerable<(char Key,Grid Face,Point Origin,string Tip)> KeyFaces(TypingAnalysis a,Layer mode,MapLayout layout)
     {
-        Map.Children.Clear();
-        positions.Clear();
-        var a=currentStats;
+        bool compact=layout!=MapLayout.History;
+        bool singleLine=layout==MapLayout.ShortReview;
+        var (width,height,stepX,stepY,stagger)=layout switch
+        {
+            MapLayout.ShortReview=>(46,19,52,24,14),
+            MapLayout.Review=>(58,41,66,49,18),
+            _=>(72,70,79,78,21)
+        };
+        int inset=singleLine?1:2;
         var max=Math.Max(1,a.Keys.Values.Max(m=>m.Attempts));
         string[] rows=["qwertyuiop","asdfghjkl;","zxcvbnm,./"];
         string[] colors=["#BA86DE","#549DD6","#37B7AD","#79B963","#E7AA43","#E87868","#D472AF","#9984DD"];
@@ -140,33 +148,59 @@ public partial class MainWindow
         {
             char c=rows[row][col];
             var m=a.Keys[c];
-            double? delta=m.Mean-previousStats.Keys[c].Mean;
-            var tone=layer switch
+            double? delta=mode==Layer.历史对比?m.Mean-previousStats.Keys[c].Mean:null;
+            var tone=mode switch
             {
                 Layer.错误 or Layer.误触=>(1-m.Accuracy)*5,
                 Layer.历史对比=>delta/100,
                 _=>m.Mean/a.Total.Mean-1
             };
             var tint=tone>0?theme.Error:theme.Correct;
-            if(layer==Layer.手指负荷)
+            if(mode==Layer.手指负荷)
                 tint=new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[fingers.IndexOf(AssignedFinger(c))]));
-            var face=new Grid {Width=72,Height=70};
-            face.Children.Add(new Border {CornerRadius=new(9),Background=tint,
-                Opacity=layer==Layer.手指负荷?.33:tone.HasValue?.10+.34*Math.Min(1,Math.Abs(tone.Value)):0});
-            double size=15*Math.Sqrt(m.Attempts/(double)max);
-            face.Children.Add(new Ellipse {Width=size,Height=size,Fill=tint,Opacity=.75,
-                HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Top,Margin=new(5)});
-            face.Children.Add(new TextBlock {Text=c.ToString().ToUpperInvariant(),FontSize=21,
-                FontWeight=FontWeights.SemiBold,Margin=new(9,7,0,0),Foreground=theme.Text});
-            string value=layer switch
+            var face=new Grid {Width=width,Height=height};
+            face.Children.Add(new Border {CornerRadius=new(compact?6:9),Background=tint,
+                Opacity=mode==Layer.手指负荷?.33:tone.HasValue?.10+.34*Math.Min(1,Math.Abs(tone.Value)):0});
+            if(!singleLine && m.Attempts>0)
+            {
+                double size=(compact?10:15)*Math.Sqrt(m.Attempts/(double)max);
+                face.Children.Add(new Ellipse {Width=size,Height=size,Fill=tint,Opacity=.75,
+                    HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Top,Margin=new(5)});
+            }
+            face.Children.Add(new TextBlock {
+                Text=c.ToString().ToUpperInvariant(),FontWeight=FontWeights.SemiBold,
+                FontSize=singleLine?13:compact?15:21,
+                Margin=singleLine?new(3,0,0,0):compact?new(6,1,0,0):new(9,7,0,0),
+                VerticalAlignment=singleLine?VerticalAlignment.Center:VerticalAlignment.Top,
+                Foreground=compact && m.Attempts==0?theme.Muted:theme.Text
+            });
+            string value=mode switch
             {
                 Layer.手指负荷=>m.Attempts.ToString("N0"),
+                Layer.误触 when singleLine=>(1-m.Accuracy)?.ToString("0%")??"—",
                 Layer.错误 or Layer.误触=>Rate(1-m.Accuracy),
                 Layer.历史对比=>delta.HasValue?$"{delta:+0;-0;0} ms":"—",
+                Layer.键对 when singleLine=>m.Mean?.ToString("0")??"—",
                 _=>Ms(m.Mean)
             };
-            face.Children.Add(new TextBlock {Text=value,FontSize=12,HorizontalAlignment=HorizontalAlignment.Center,
-                Margin=new(0,0,0,8),VerticalAlignment=VerticalAlignment.Bottom,Foreground=theme.Text});
+            if(!compact || m.Attempts>0)
+                face.Children.Add(new TextBlock {
+                    Text=value,FontSize=singleLine?11.5:12,Foreground=theme.Text,
+                    HorizontalAlignment=singleLine?HorizontalAlignment.Right:HorizontalAlignment.Center,
+                    VerticalAlignment=singleLine?VerticalAlignment.Center:VerticalAlignment.Bottom,
+                    Margin=singleLine?new(0,0,3,0):new(0,0,0,compact?2:8)
+                });
+            var origin=new Point(col*stepX+row*stagger+inset,row*stepY+inset);
+            yield return (c,face,origin,$"{AssignedFinger(c)}   ·   {m.Attempts} 次   ·   首击 {Rate(m.Accuracy)}   ·   平均 {Ms(m.Mean)}");
+        }
+    }
+
+    void DrawKeys()
+    {
+        Map.Children.Clear();
+        positions.Clear();
+        foreach(var (c,face,origin,tip) in KeyFaces(currentStats,layer,MapLayout.History))
+        {
             var key=Choice(Map,"",false,()=>SelectKeys(c.ToString()));
             key.Content=face;
             key.Tag=c.ToString();
@@ -174,10 +208,9 @@ public partial class MainWindow
             key.BorderThickness=new Thickness(1.5,1.5,1.5,3);
             key.BorderBrush=theme.KeyBorder;
             key.Background=theme.KeyBg;
-            key.ToolTip=$"{AssignedFinger(c)}   ·   {m.Attempts} 次   ·   首击 {Rate(m.Accuracy)}";
-            double x=col*79+row*21+2,y=row*78+2;
-            Canvas.SetLeft(key,x);Canvas.SetTop(key,y);
-            positions[c]=new(x+38,y+37);
+            key.ToolTip=tip;
+            Canvas.SetLeft(key,origin.X);Canvas.SetTop(key,origin.Y);
+            positions[c]=origin+new Vector(38,37);
         }
     }
 
@@ -199,7 +232,7 @@ public partial class MainWindow
             chip.Background=active?theme.AccentSoft:theme.Bg;
             chip.BorderBrush=active?theme.Accent:theme.BorderSubtle;
             chip.BorderThickness=new Thickness(1);
-            DrawRoute(pair,active);
+            DrawRoute(Map,positions,pair,active,SelectKeys);
         }
         SelectionTitle.Text=Route(keys);
         if(keys.Length==2)
@@ -226,10 +259,10 @@ public partial class MainWindow
             :$"此前 {days} 天    ·    首击 {prior.Attempts} 次    ·    准确率 {Rate(prior.Accuracy)}    ·    平均 {Ms(prior.Mean)}";
     }
 
-    void DrawRoute(string pair,bool active)
+    void DrawRoute(Canvas map,Dictionary<char,Point> centers,string pair,bool active,Action<string> select,double scale=1)
     {
-        var start=positions[pair[0]];
-        var end=positions[pair[1]];
+        var start=centers[pair[0]];
+        var end=centers[pair[1]];
         var ink=active?theme.Accent:theme.Secondary;
         var path=new StreamGeometry();
         using(var g=path.Open())
@@ -237,31 +270,33 @@ public partial class MainWindow
             var d=end-start;
             if(d.Length==0)
             {
-                start+=new Vector(4,-4);
-                end+=new Vector(22,-4);
+                start+=new Vector(4,-4)*scale;
+                end+=new Vector(22,-4)*scale;
                 g.BeginFigure(start,false,false);
-                g.BezierTo(start+new Vector(-20,-35),end+new Vector(20,-35),end,true,false);
+                g.BezierTo(start+new Vector(-20,-35)*scale,end+new Vector(20,-35)*scale,end,true,false);
                 d=new(-20,35);
             }
             else
             {
+                double dist=d.Length;
                 d.Normalize();
-                var mid=start+(end-start)*.5+new Vector(-d.Y,d.X)*Math.Min(38,(end-start).Length*.25);
-                start+=d*14;
-                end-=d*14;
+                var mid=start+(end-start)*.5+new Vector(-d.Y,d.X)*Math.Min(38*scale,dist*.25);
+                double trim=scale<1 ? Math.Min(scale<.5 ? 13 : 21, dist*.32) : 14*scale;
+                start+=d*trim;
+                end-=d*trim;
                 g.BeginFigure(start,false,false);
                 g.QuadraticBezierTo(mid,end,true,false);
                 d=end-mid;
             }
             d.Normalize();
-            var side=new Vector(-d.Y,d.X)*5;
+            var side=new Vector(-d.Y,d.X)*(5*scale);
             g.BeginFigure(end,true,true);
-            g.LineTo(end-d*10+side,true,false);
-            g.LineTo(end-d*10-side,true,false);
+            g.LineTo(end-d*(10*scale)+side,true,false);
+            g.LineTo(end-d*(10*scale)-side,true,false);
         }
-        var arrow=new Path { Data=path,Stroke=ink,Fill=ink,StrokeThickness=active?3:2,
-            Opacity=active?1:.55,Cursor=System.Windows.Input.Cursors.Hand,ToolTip=Route(pair) };
-        arrow.MouseLeftButtonDown+=(_,e)=>{e.Handled=true;SelectKeys(pair);};
-        Map.Children.Add(arrow);
+        var arrow=new Path { Data=path,Stroke=ink,Fill=ink,StrokeThickness=(active?3:2)*scale,
+            Opacity=active?1:scale<1?.37:.55,Cursor=System.Windows.Input.Cursors.Hand,ToolTip=Route(pair) };
+        arrow.MouseLeftButtonDown+=(_,e)=>{e.Handled=true;select(pair);};
+        map.Children.Add(arrow);
     }
 }

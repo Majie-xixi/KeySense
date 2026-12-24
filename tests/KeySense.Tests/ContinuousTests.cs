@@ -30,6 +30,65 @@ public class ContinuousTests
         Assert.Single(t.History);
     }
 
+    [Theory]
+    [InlineData(false, "correct")]
+    [InlineData(false, "wrong")]
+    [InlineData(false, "Skip")]
+    [InlineData(true, "correct")]
+    [InlineData(true, "wrong")]
+    [InlineData(true, "Skip")]
+    public async Task KeyboardReviewLastsUntilFirstInput(bool endless,string action)
+    {
+        var t=Start(endless);
+        Assert.Null(t.Read().Live!.KeyboardReview);
+        foreach(char c in t.Read().Lesson.Text+(endless?" ":""))
+        {
+            clock.Ms+=180;
+            await t.Dispatch(c.ToString());
+        }
+        var row=Assert.Single(t.History);
+        Assert.Same(row,t.Read().Live!.KeyboardReview);
+        Assert.NotEmpty(row.Timings!);
+        await t.Dispatch("Pause");
+        await t.Dispatch("#");
+        clock.Ms+=30000;
+        await t.Dispatch("Resume");
+        Assert.Same(row,t.Read().Live!.KeyboardReview);
+        var restarted=Start(false).Read().Live!; // Reuse the saved mode without toggling it.
+        Assert.Equal(endless,restarted.Endless);
+        Assert.NotNull(restarted.LastSummary);
+        Assert.Null(restarted.KeyboardReview);
+
+        var key=t.Read().Word[..1];
+        await t.Dispatch(action switch {"correct"=>key,"wrong"=>"#",_=>action});
+        var next=t.Read();
+        Assert.Null(next.Live!.KeyboardReview);
+        Assert.Same(row.Settlement,next.Live.LastSummary);
+        if(action=="correct") Assert.Equal(key,next.Typed);
+        if(action=="wrong") { Assert.Equal("#",next.WrongKey); Assert.Equal(0,next.Caret); }
+        if(action=="Skip") Assert.Equal(1,next.Index);
+    }
+
+    [Fact] public async Task KeyboardReviewIsLocalToTheCompletedLesson()
+    {
+        var t=Start(false);
+        foreach(char c in t.Read().Lesson.Text) await t.Dispatch(c.ToString());
+        var original=t.Read().Live!.KeyboardReview;
+        await t.Dispatch("Test");
+        await t.Dispatch("Start:6");
+        Assert.Null(t.Read().Live!.KeyboardReview);
+        foreach(char c in t.Read().Lesson.Text) await t.Dispatch(c.ToString());
+        var trial=Assert.IsType<Round>(t.Read().Live!.KeyboardReview);
+        Assert.NotEqual(original!.Id,trial.Id);
+        Assert.Same(original,Assert.Single(t.History));
+        await t.Dispatch("Test");
+        Assert.Same(original,t.Read().Live!.KeyboardReview);
+        await t.Dispatch("Resume");
+        int count=t.Read().Live!.LessonWords;
+        for(int i=0;i<count;i++) await t.Dispatch("Skip");
+        Assert.Null(t.Read().Live!.KeyboardReview);
+    }
+
     [Fact] public async Task EndlessChunksNeverBecomeLessons()
     {
         var t=Start();
@@ -128,12 +187,15 @@ public class ContinuousTests
         {
             Assert.False(write.IsCompleted);
             Assert.False(t.Saving);
+            Assert.Same(Assert.Single(t.History),t.Read().Live!.KeyboardReview);
             string word=t.Read().Word;
             foreach(char c in word) await t.Dispatch(c.ToString());
             Assert.Equal(word,t.Read().Typed);
+            Assert.Null(t.Read().Live!.KeyboardReview);
         }
         finally {store.Gate.Set();}
         await write;
+        Assert.Null(t.Read().Live!.KeyboardReview);
         await t.Dispatch("End");
         Assert.Equal(2,store.Rows.Count);
     }
@@ -147,9 +209,12 @@ public class ContinuousTests
         await t.Dispatch("连续");
         foreach(char c in t.Read().Lesson.Text+" ") await t.Dispatch(c.ToString());
         Assert.True(t.Unsaved);
+        var review=Assert.IsType<Round>(t.Read().Live!.KeyboardReview);
         store.Fail=false;
         await t.Dispatch("Retry");
+        Assert.Same(review,t.Read().Live!.KeyboardReview);
         await t.Dispatch("End");
+        Assert.Null(t.Read().Live!.KeyboardReview);
         Assert.Single(store.Rows);
         Assert.False(t.Unsaved);
     }

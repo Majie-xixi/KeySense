@@ -642,14 +642,29 @@
    </Grid>
 
    <!-- Sculpted 60% Tactile Virtual Keyboard Deck -->
-   <Viewbox Grid.Row="4" Name="Board" MaxHeight="164" StretchDirection="DownOnly"
-            HorizontalAlignment="Center" Margin="0,4,0,4">
-    <Border Background="{DynamicResource SurfaceBrush}"
-            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-            CornerRadius="14" Padding="10,8,10,10">
-     <StackPanel Name="Keyboard"/>
-    </Border>
-   </Viewbox>
+   <Grid Grid.Row="4" Name="Board" Height="164" Margin="0,4">
+    <Viewbox Name="GuideDeck" StretchDirection="DownOnly" HorizontalAlignment="Center">
+     <Border Background="{DynamicResource SurfaceBrush}"
+             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+             CornerRadius="14" Padding="10,8,10,10">
+      <StackPanel Name="Keyboard"/>
+     </Border>
+    </Viewbox>
+    <Viewbox Name="ReviewDeck" Visibility="Collapsed" StretchDirection="DownOnly" HorizontalAlignment="Center">
+     <Border Name="ReviewFrame" Background="{DynamicResource SurfaceBrush}"
+             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+             CornerRadius="14" Padding="10,7">
+      <StackPanel Orientation="Horizontal">
+       <Canvas Name="ReviewMap" Width="696" Height="148"/>
+       <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="12,4"/>
+       <StackPanel Width="202" VerticalAlignment="Center">
+        <StackPanel Name="ReviewTabs" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+        <StackPanel Name="ReviewRoutes"/>
+       </StackPanel>
+      </StackPanel>
+     </Border>
+    </Viewbox>
+   </Grid>
 
    <!-- Minimal Distraction-Free Action Bar -->
    <StackPanel Name="BottomBar" Grid.Row="5" VerticalAlignment="Center" HorizontalAlignment="Center" Orientation="Horizontal">

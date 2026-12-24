@@ -64,7 +64,8 @@ public record LiveStats(int Score,int Streak,int Best,long TodayMs,int DailyMinu
     string Upcoming,int Words,int PreviousBest,int Days,
     LessonBaseline Baseline,long SettledTodayMs,IReadOnlyDictionary<int,int> SkippedPrefixes,bool Started,
     int AccuracySamples,int AccuracyHits,CourseView? Course=null,
-    bool Endless=false,int LessonWords=0,int TodayLessons=0,LessonSummary? LastSummary=null);
+    bool Endless=false,int LessonWords=0,int TodayLessons=0,LessonSummary? LastSummary=null,
+    Round? KeyboardReview=null);
 public record Snapshot(Lesson Lesson,int Index,string Word,string Typed,int Caret,
     bool Paused,bool Idle,string Hint,int TargetIndex,double Accuracy,double Wpm,long ActiveMs,
     Round? Result,LiveStats? Live=null,bool ExpectingSpace=false,string? WrongKey=null,int WrongPulse=0,

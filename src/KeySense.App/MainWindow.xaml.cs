@@ -247,7 +247,8 @@ public partial class MainWindow : Window
                 return;
             case "Keyboard": ToggleBoard(); return;
             case "WeakPractice":
-                if (model.State.Live is { LastSummary.WeakTarget: { } weak } live)
+                if (model.State.Live is { } live &&
+                    ((ReviewDeck.IsVisible ? reviewPracticeTarget : null) ?? live.LastSummary?.WeakTarget) is { } weak)
                 {
                     if (!live.Started) await Send("Practice:" + weak);
                     else
@@ -600,6 +601,7 @@ public partial class MainWindow : Window
         Entry.Inlines.Clear();
         Guide.ToolTip = null;
         Guide.Foreground = theme.Secondary;
+        RenderKeyboardReview(s);
         if (RenderStream(s)) return;
         string[] words = lesson.Text.Split(' ');
         Count.Text = $"{s.Index + 1:00} / {words.Length:00}";
@@ -831,6 +833,7 @@ public partial class MainWindow : Window
 
     void Highlight(string key, bool wrong = false)
     {
+        if (ReviewDeck.Visibility == Visibility.Visible) return;
         foreach (var (box, label) in modCaps)
         {
             box.Background = theme.ModKeyBg;
@@ -966,7 +969,7 @@ public partial class MainWindow : Window
         Keyboard.Children.Add(r4);
     }
 
-    internal async Task Probe()
+    internal async Task Probe(SmokeClock clock)
     {
         try
         {
@@ -996,7 +999,7 @@ public partial class MainWindow : Window
             var originalSize = (Width, Height);
             Width = MinWidth;
             Height = MinHeight;
-            ToggleBoard();
+            if (!boardOpen) throw new InvalidOperationException("初次使用时应显示键盘");
             await Dispatcher.Yield(DispatcherPriority.Background);
             UpdateLayout();
             if (PracticeText.LineCount is < 2 or > 3 || PracticeText.ActualHeight < 85 ||
@@ -1005,19 +1008,21 @@ public partial class MainWindow : Window
             var testLesson = model.State.Lesson;
             foreach (char c in testLesson.Text)
             {
+                clock.Milliseconds += 200;
                 if (c.ToString() == testLesson.Focus) await Send("!");
                 await Send(c.ToString());
             }
             if (!WeakPractice.IsVisible || model.State.Live?.LastSummary?.WeakTarget != testLesson.Focus ||
-                !TestBanner.IsVisible || Trainer.History.Count != 0)
+                !TestBanner.IsVisible || Trainer.History.Count != 0 || !ReviewDeck.IsVisible)
                 throw new InvalidOperationException("弱点入口或测试隔离失效");
             if (preview != null) Capture(preview + ".compact.png");
             WeakPractice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            if (model.State.Lesson.Mode != "专项" || model.State.Lesson.Focus != testLesson.Focus)
+            if (model.State.Lesson.Mode != "专项" || model.State.Lesson.Focus != testLesson.Focus || !GuideDeck.IsVisible)
                 throw new InvalidOperationException("未进入弱点专项");
             foreach (char c in model.State.Lesson.Text) await Send(c.ToString());
+            if (!ReviewDeck.IsVisible) throw new InvalidOperationException("专项完成后应显示本轮键盘分析");
             await Send("Enter");
-            if (model.State.Lesson.Mode != "渐进" || model.State.Live?.LastSummary?.WeakTarget != testLesson.Focus)
+            if (model.State.Lesson.Mode != "渐进" || model.State.Live?.LastSummary?.WeakTarget != testLesson.Focus || !GuideDeck.IsVisible)
                 throw new InvalidOperationException("专项未返回原课");
             var metrics = (Speed.Text, Accuracy.Text, Points.Text, DailyText.Text, CourseInfo.Text);
             string nextLesson = model.State.Lesson.Text;
@@ -1028,7 +1033,19 @@ public partial class MainWindow : Window
             if (SpeedDelta.Text == "" || AccuracyDelta.Text == "" || PointsDelta.Text == "" ||
                 model.State.Result != null || Trainer.History.Count != 0)
                 throw new InvalidOperationException("课末涨跌或测试模式异常");
+            if (!ReviewDeck.IsVisible) throw new InvalidOperationException("第二课未显示本轮分析");
             ToggleBoard();
+            if (Board.IsVisible) throw new InvalidOperationException("隐藏键盘后仍然显示分析");
+            ToggleBoard();
+            if (!ReviewDeck.IsVisible) throw new InvalidOperationException("重新显示键盘后丢失分析");
+            UpdateLayout();
+            var paragraphBounds = (PracticeText.TranslatePoint(new Point(), this), PracticeText.RenderSize);
+            await Send("#");
+            UpdateLayout();
+            if (paragraphBounds != (PracticeText.TranslatePoint(new Point(), this), PracticeText.RenderSize))
+                throw new InvalidOperationException("恢复指法提示时段落发生移动");
+            if (!GuideDeck.IsVisible || ReviewDeck.IsVisible || model.State.Caret != 0 || model.State.WrongKey != "#")
+                throw new InvalidOperationException("首键打错时未恢复指法提示");
             (Width, Height) = originalSize;
             await Dispatcher.Yield(DispatcherPriority.Background);
             await Send("Test");
@@ -1090,12 +1107,33 @@ public partial class MainWindow : Window
             if (!PauseCard.IsVisible) throw new InvalidOperationException();
             if (preview != null) Capture(preview + ".paused.png");
             await Send("Resume");
-            foreach (char c in string.Join(" ", words.Skip(1))) await Send(c.ToString());
+            foreach (char c in string.Join(" ", words.Skip(1)))
+            {
+                clock.Milliseconds += c switch { 'r' => 350, 'l' => 260, 'e' => 135, 'i' => 170, _ => 195 };
+                await Send(c.ToString());
+            }
             if (model.State.Result != null || model.State.Live?.LastSummary == null || !SummaryStrip.IsVisible ||
                 Trainer.History.Count != 1 || model.State.Index != 0 || model.State.Caret != 0 ||
                 Speed.Text == "—" || Accuracy.Text == "—" || Points.Text == "—")
                 throw new InvalidOperationException();
-            if (preview != null) Capture(preview + ".summary.png");
+            UpdateLayout();
+            if (!ReviewDeck.IsVisible || GuideDeck.IsVisible || ReviewMap.Children.Count != 33 ||
+                ReviewRoutes.Children.Count != 3 || reviewStats?.Total.Attempts != Trainer.History[0].Total)
+                throw new InvalidOperationException("换课后未自动显示本课键对");
+            if (preview != null)
+            {
+                Capture(preview + ".summary.png");
+                ToggleTheme();
+                Capture(preview + ".summary-light.png");
+                ToggleTheme();
+            }
+            var otherPair = (Button)ReviewRoutes.Children[1];
+            otherPair.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (reviewSelection != (string)otherPair.Tag) throw new InvalidOperationException("键对选择未更新");
+            ((Button)ReviewTabs.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (reviewSelection != expectedLast + wrongChar || model.State.Paused)
+                throw new InvalidOperationException("误触方向或练习状态异常");
+            if (preview != null) Capture(preview + ".mistakes.png");
             SummaryAnalysis.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (!AnalysisPage.IsVisible) throw new InvalidOperationException();
             foreach (var mode in Enum.GetValues<Layer>())
@@ -1125,23 +1163,32 @@ public partial class MainWindow : Window
             if (PracticeText.Target != '·' || !model.State.ExpectingSpace)
                 throw new InvalidOperationException("无限流词组缺少末尾空格");
             await Send(" ");
-            if (model.State.Result != null || model.State.Index != 0 || model.State.Live!.TodayLessons != 1)
+            if (model.State.Result != null || model.State.Index != 0 || model.State.Live!.TodayLessons != 1 || !ReviewDeck.IsVisible)
                 throw new InvalidOperationException("无限流切换错误");
             await Send("指法");
             if (Accuracy.Text != "—" || AccuracyDelta.Text != "") throw new InvalidOperationException();
-            foreach (char c in model.State.Lesson.Text)
+            // Wait for the actual post-save refresh, not just the writer's flag.
+            var refreshed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void AfterSave(object? sender, PropertyChangedEventArgs args)
             {
-                var composition = new TextComposition(InputManager.Current, this, c.ToString());
-                RaiseEvent(new TextCompositionEventArgs(InputManager.Current.PrimaryKeyboardDevice, composition)
-                { RoutedEvent = TextCompositionManager.PreviewTextInputEvent });
+                if (model.State.Result != null && !Trainer.Saving) refreshed.TrySetResult();
             }
-            // The asynchronous input handler still has to refresh the view
-            // after the writer clears Saving.
-            while (Trainer.Saving) await Task.Delay(10);
-            await Dispatcher.Yield(DispatcherPriority.Background);
-            if (!Prompt.Text.Contains("本轮完成") || !Guide.Text.Contains("复测"))
-                throw new InvalidOperationException($"指法结算异常：{Prompt.Text} / {Guide.Text}");
+            model.PropertyChanged += AfterSave;
+            try
+            {
+                foreach (char c in model.State.Lesson.Text)
+                {
+                    clock.Milliseconds += 160;
+                    EmitText(c.ToString());
+                }
+                await refreshed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            finally { model.PropertyChanged -= AfterSave; }
+            if (!Prompt.Text.Contains("本轮完成") || !Guide.Text.Contains("复测") || !ReviewDeck.IsVisible)
+                throw new InvalidOperationException($"指法结算异常：{Prompt.Text} / {Guide.Text} / {Trainer.Progress} / {ReviewDeck.IsVisible}");
             if (model.State.Result?.Accuracy != 1 || Trainer.History.Count != 3) throw new InvalidOperationException();
+            await Send("Enter");
+            if (!GuideDeck.IsVisible || ReviewDeck.IsVisible) throw new InvalidOperationException("下一轮未恢复指法提示");
             await Send("英文");
             await Send("Export");
             if (model.State.Lesson.Mode != "英文" || !System.IO.File.Exists(System.IO.Path.Combine(Trainer.DirectoryPath, "Reports", "weekly.md")))

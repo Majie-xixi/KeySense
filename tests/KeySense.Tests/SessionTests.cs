@@ -39,6 +39,23 @@ public class SessionTests
         Assert.Equal(1,old.Difficult["ne"]);
     }
 
+    [Fact] public void RoundMapRanksRepeatedPairsAndIntendedToActualMistakes()
+    {
+        var s=Start("net net net net net net");
+        Type(s,"net net net nret nret nxet");
+        var row=s.Read().Result! with
+        {
+            Timings=new(){ ["ne"]=new(690,3), ["et"]=new(1440,4), ["te"]=new(800,1) }
+        };
+        var stats=new TypingAnalysis(row);
+        Assert.Equal(new[]{"et","ne","te"},stats.SlowPairs());
+        Assert.Equal(new[]{"ne","et","te"},stats.SlowPairs("ne"));
+        Assert.Equal(new[]{"er","ex"},stats.CommonConfusions());
+        Assert.Equal(3,stats.Total.Errors);
+        Assert.Equal(2,stats.Confusions["er"]);
+        Assert.Equal(360,stats.Pairs["et"].Mean);
+    }
+
     [Fact] public void AnalysisWeightsSamplesAndExcludesPauses()
     {
         var s=Start("ne ne ne");
