@@ -18,7 +18,7 @@ public partial class MainWindow
     static string Ms(double? n)=>n is double v?$"{v:0} ms":"—";
     static string Rate(double? n)=>n is double v?$"{v:P1}":"—";
     static string Route(string keys)=>string.Join(" → ",keys.ToUpperInvariant().ToCharArray());
-    static string AssignedFinger(char c)=>FingerName(char.ToUpperInvariant(c).ToString());
+    static string AssignedFinger(char c)=>Fingering.Name(Fingering.For(c).Primary);
 
     void SetHistoryPage(bool analysis)
     {

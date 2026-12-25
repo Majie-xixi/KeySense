@@ -3,6 +3,8 @@
 !/.gitignore
 !/.github/
 !/README.md
+!/README.en.md
+!/README.ja.md
 !/CHANGELOG.md
 !/LICENSE
 !/src/

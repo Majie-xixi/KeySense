@@ -583,7 +583,7 @@
                   FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
                   Foreground="{DynamicResource MutedBrush}"/>
       </StackPanel>
-      <TextBlock Name="StreamGuide" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <TextBlock Name="StreamGuide" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
      </Grid>
      <Border Name="SummaryStrip" Grid.Row="2"
              Background="{DynamicResource SurfaceBrush}"
@@ -605,7 +605,7 @@
     </Grid>
 
     <Grid Name="ClassicGuide" VerticalAlignment="Center" Margin="0,128,0,0" MaxWidth="880">
-     <TextBlock Name="Guide" FontSize="13" TextTrimming="CharacterEllipsis"
+     <TextBlock Name="Guide" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                 HorizontalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}"/>
      <TextBlock Name="Count" FontSize="12"
                 FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
@@ -642,13 +642,17 @@
    </Grid>
 
    <!-- Sculpted 60% Tactile Virtual Keyboard Deck -->
-   <Grid Grid.Row="4" Name="Board" Height="164" Margin="0,4">
+   <Grid Grid.Row="4" Name="Board" Height="180" Margin="0,4">
     <Viewbox Name="GuideDeck" StretchDirection="DownOnly" HorizontalAlignment="Center">
-     <Border Background="{DynamicResource SurfaceBrush}"
-             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-             CornerRadius="14" Padding="10,8,10,10">
-      <StackPanel Name="Keyboard"/>
-     </Border>
+     <StackPanel Orientation="Horizontal">
+      <local:HandDiagram x:Name="LeftHand" Margin="0,0,22,0"/>
+      <Border Background="{DynamicResource SurfaceBrush}"
+              BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+              CornerRadius="14" Padding="10,8,10,10">
+       <StackPanel Name="Keyboard"/>
+      </Border>
+      <local:HandDiagram x:Name="RightHand" RightHand="True" Margin="22,0,0,0"/>
+     </StackPanel>
     </Viewbox>
     <Viewbox Name="ReviewDeck" Visibility="Collapsed" StretchDirection="DownOnly" HorizontalAlignment="Center">
      <Border Name="ReviewFrame" Background="{DynamicResource SurfaceBrush}"

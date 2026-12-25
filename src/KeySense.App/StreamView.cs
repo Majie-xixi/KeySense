@@ -58,7 +58,8 @@ public partial class MainWindow
         Workspace.SizeChanged += (_, _) =>
         {
             BrandLabel.Visibility = Show(ActualWidth >= 940);
-            Board.MaxHeight = Math.Clamp(Workspace.ActualHeight - 424, 68, 164);
+            // Reserve a readable paragraph even with the test banner at minimum height.
+            Board.MaxHeight = Math.Clamp(Workspace.ActualHeight - 396, 96, 180);
             ResizeReview(Board.MaxHeight < 128);
         };
         Track.SizeChanged += (_, _) =>
@@ -220,7 +221,7 @@ public partial class MainWindow
         KeysToggle.Content = boardOpen ? "隐藏键盘" : "显示键盘";
         Board.Visibility = Show(!stream || boardOpen);
         Next.Content = stream ? "下一课  Enter" : "下一轮  Enter";
-        Guide.HorizontalAlignment = stream ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        Guide.HorizontalAlignment = stream || s.Result == null ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         if (live == null)
         {
             renderedBaseline = null;
@@ -266,20 +267,14 @@ public partial class MainWindow
                             ? "刷新最长连对纪录！按 Enter 继续"
                             : "已保存本次训练，按 Enter 开始新一轮";
             if (Trainer.Unsaved || Trainer.Saving) Guide.Text = Notice.Text;
-            Highlight("");
+            Highlight();
             return true;
         }
         LessonProgressPanel.Visibility = Show(!live.Endless);
         LessonProgressFill.Width = 96d * s.Index / live.LessonWords;
         LessonProgressText.Text = $"{s.Index}/{live.LessonWords} 词";
         PracticeText.Display(s, theme);
-        string next = s.ExpectingSpace ? "Space" : char.ToUpperInvariant(s.Word[s.Caret]).ToString();
-        Highlight(s.Paused ? "" : next, s.WrongKey != null && !s.Paused);
-        StreamGuide.Foreground = s.Hint != "" ? theme.Error : theme.Secondary;
-        StreamGuide.Text = s.Idle ? "已自动暂停，继续输入即可恢复" :
-            s.Hint != "" ? $"{s.Hint}  ·  目标 {next}" : !boardOpen ? "" :
-            ReviewDeck.Visibility == Visibility.Visible ? $"下方为{(live.Endless ? "上一组" : "上一课")}分析   ·   输入 {next} 继续" :
-            s.ExpectingSpace ? "按空格继续" : $"{FingerName(next)}  ·  {next}";
+        ShowFingering(s, s.Caret, StreamGuide);
         return true;
     }
 
@@ -316,7 +311,7 @@ public partial class MainWindow
                 : $"{key.Text}  ·  熟练度 {level}%";
         }
 
-        FocusLabel.Text = $"重点键 {focus.ToUpperInvariant()}  ·  {FingerName(focus.ToUpperInvariant())}  ·  {baseline.Heat[focus[0] - 'a']}%";
+        FocusLabel.Text = $"重点键 {focus.ToUpperInvariant()}  ·  {baseline.Heat[focus[0] - 'a']}%";
         if (course != null) RenderCourse(course, focus);
     }
 

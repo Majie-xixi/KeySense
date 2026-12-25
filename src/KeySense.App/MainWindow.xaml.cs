@@ -10,6 +10,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using KeySense.Core;
+using Digit = KeySense.Core.Finger;
 
 namespace KeySense.App;
 
@@ -45,7 +46,7 @@ public partial class MainWindow : Window
     ITrainer Trainer => model.Trainer;
     ThemePalette theme = ThemePalette.Dark;
     readonly Dictionary<string, (Border Box, TextBlock Label, Border? Homing, Border? Zone)> caps = [];
-    readonly List<(Border Box, TextBlock Label)> modCaps = [];
+    readonly List<(Border Box, TextBlock Label, Digit Shift)> modCaps = [];
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     bool closing;
     ReleaseInfo? availableRelease;
@@ -639,7 +640,7 @@ public partial class MainWindow : Window
             });
             Guide.Text = Trainer.Unsaved ? Trainer.Notice : Trainer.Progress != "" ? Trainer.Progress : "按 Enter 进入下一轮，或选择重练";
             Guide.ToolTip = Guide.Text;
-            Highlight("");
+            Highlight();
             return;
         }
         Prompt.Foreground = theme.Text;
@@ -677,32 +678,25 @@ public partial class MainWindow : Window
         }
         if (s.ExpectingSpace && !renderedActiveSpace)
             Prompt.Inlines.Add(new Run(" ") { Background = wrong ? theme.Error : theme.Accent });
-        string key = s.ExpectingSpace ? "Space" : s.Word[target].ToString().ToUpperInvariant();
-        Highlight(s.Paused ? "" : key, wrong && !s.Paused);
-        Guide.Foreground = s.Hint != "" ? theme.Error : theme.Secondary;
-        Guide.Text = s.Idle ? "已自动暂停，继续输入即可恢复" :
-            s.Hint != "" ? $"{s.Hint}  ·  目标 {key}" :
-            s.ExpectingSpace ? "按空格继续" :
-            lesson.Drill ? $"{FingerName(key)}  ·  按 {key} 键" :
-            char.IsAsciiLetterUpper(s.Word[target]) ? $"按 Shift + {key} 输入大写字母" :
-            !caps.ContainsKey(key) ? $"请输入英文字符 {key}" :
-            $"{FingerName(key)}  ·  敲对当前字符前进";
+        ShowFingering(s, target, Guide);
     }
 
-    static string FingerName(string key)
+    void ShowFingering(Snapshot s, int target, TextBlock guide)
     {
-        string[] groups = ["QAZ", "WSX", "EDC", "RFVTGB", "YHNUJM", "IK,", "OL.", "P;/"];
-        string[] names = ["左手小指", "左手无名指", "左手中指", "左手食指", "右手食指", "右手中指", "右手无名指", "右手小指"];
-        int i = Array.FindIndex(groups, g => g.Contains(key));
-        return i < 0 ? "拇指" : names[i];
+        var cue = Fingering.For(s.ExpectingSpace ? ' ' : s.Word[target]);
+        Highlight(s.Paused ? null : cue, s.WrongKey != null);
+        guide.Foreground = s.Hint != "" ? theme.Error : theme.Secondary;
+        guide.Text = s.Idle ? $"已自动暂停，继续输入即可恢复  ·  {cue.Hint}" :
+            s.Hint != "" ? $"{s.Hint}  ·  {cue.Hint}" :
+            ReviewDeck.Visibility == Visibility.Visible ? $"下方为{(s.Live?.Endless == true ? "上一组" : "上一课")}分析  ·  {cue.Hint} 继续" :
+            cue.Hint;
     }
 
     static Brush? FingerZoneBrush(string key)
     {
-        string[] groups = ["QAZ", "WSX", "EDC", "RFVTGB", "YHNUJM", "IK,", "OL.", "P;/"];
         string[] hex = ["#9E7CC1", "#5B8FB9", "#4FA69D", "#78A96B", "#D19A45", "#D17265", "#BD729F", "#8779C2"];
-        int i = Array.FindIndex(groups, g => g.Contains(key));
-        if (i < 0) return null;
+        int i = key.Length == 1 ? (int)Fingering.For(key[0]).Primary : -1;
+        if (i < 0 || i >= hex.Length) return null;
         var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex[i]));
         b.Freeze();
         return b;
@@ -850,18 +844,25 @@ public partial class MainWindow : Window
         }
     }
 
-    void Highlight(string key, bool wrong = false)
+    void Highlight(Fingering? cue = null, bool wrong = false)
     {
+        if (ReviewDeck.Visibility == Visibility.Visible) cue = null;
+        var primary = cue?.Primary ?? Digit.None;
+        var shift = cue?.Shift ?? Digit.None;
+        bool left = primary <= Digit.LeftIndex;
+        LeftHand.Display(left ? primary : shift, theme);
+        RightHand.Display(left ? shift : primary, theme);
         if (ReviewDeck.Visibility == Visibility.Visible) return;
-        foreach (var (box, label) in modCaps)
+        foreach (var (box, label, modifier) in modCaps)
         {
-            box.Background = theme.ModKeyBg;
-            box.BorderBrush = theme.BorderSubtle;
-            label.Foreground = theme.Muted;
+            bool held = shift != Digit.None && modifier == shift;
+            box.Background = held ? theme.Accent : theme.ModKeyBg;
+            box.BorderBrush = held ? theme.Accent : theme.BorderSubtle;
+            label.Foreground = held ? theme.AccentInk : theme.Muted;
         }
         foreach (var (name, cap) in caps)
         {
-            bool active = name == key;
+            bool active = name == cue?.Key;
             cap.Box.Background = active ? (wrong ? theme.Error : theme.Accent) : name is "F" or "J" ? theme.HomeKeyBg : theme.KeyBg;
             cap.Box.BorderBrush = active ? (wrong ? theme.Error : theme.Accent) : theme.KeyBorder;
             cap.Label.Foreground = active ? theme.AccentInk : theme.Text;
@@ -875,7 +876,7 @@ public partial class MainWindow : Window
     void BuildKeyboard()
     {
         var mono = new FontFamily("Cascadia Mono, JetBrains Mono, Consolas");
-        void AddModifier(StackPanel strip, string text, double width)
+        void AddModifier(StackPanel strip, string text, double width, Digit modifier = Digit.None)
         {
             var label = new TextBlock
             {
@@ -895,7 +896,7 @@ public partial class MainWindow : Window
                 CornerRadius = new CornerRadius(7),
                 BorderThickness = new Thickness(1, 1, 1, 2.5)
             };
-            modCaps.Add((box, label));
+            modCaps.Add((box, label, modifier));
             strip.Children.Add(box);
         }
 
@@ -903,7 +904,7 @@ public partial class MainWindow : Window
         {
             var label = new TextBlock
             {
-                Text = name == "Space" ? "" : name,
+                Text = name,
                 FontFamily = mono,
                 FontSize = 13.5,
                 FontWeight = FontWeights.SemiBold,
@@ -971,9 +972,9 @@ public partial class MainWindow : Window
 
         // Row 3: Shift + ZXCVBNM,./ + Shift (Total 770px)
         var r3 = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        AddModifier(r3, "Shift", 122);
+        AddModifier(r3, "Shift", 122, Digit.LeftLittle);
         foreach (var k in "Z X C V B N M , . /".Split(' ')) AddKey(r3, k);
-        AddModifier(r3, "Shift", 68);
+        AddModifier(r3, "Shift", 68, Digit.RightLittle);
         Keyboard.Children.Add(r3);
 
         // Row 4: Ctrl Win Alt + Space + Alt Fn Ctrl (Total 770px)
@@ -1011,6 +1012,14 @@ public partial class MainWindow : Window
             if (TestBanner.Visibility != Visibility.Visible) throw new InvalidOperationException();
             await Send("指法");
             if (TestBanner.Visibility != Visibility.Visible || Accuracy.Text != "—") throw new InvalidOperationException();
+            if (preview != null) Capture(preview + ".classic.png");
+            Highlight(Fingering.For('F'));
+            if (LeftHand.Lit != Digit.LeftIndex || RightHand.Lit != Digit.RightLittle ||
+                !modCaps.Any(m => m.Shift == Digit.RightLittle && m.Box.Background == theme.Accent))
+                throw new InvalidOperationException("大写键应使用对侧小指按 Shift");
+            Highlight(Fingering.For('J'));
+            if (LeftHand.Lit != Digit.LeftLittle || RightHand.Lit != Digit.RightIndex)
+                throw new InvalidOperationException("右手大写键提示错误");
             await Send("渐进");
             await Send("Start:14");
             await Send("Advance");
@@ -1026,6 +1035,11 @@ public partial class MainWindow : Window
                 !TestBanner.IsVisible || !Board.IsVisible || WinClose.TranslatePoint(new Point(WinClose.ActualWidth, 0), this).X > ActualWidth + 1)
                 throw new InvalidOperationException("最小窗口下的段落或测试横幅不可见");
             var testLesson = model.State.Lesson;
+            if (!LeftHand.IsVisible || !RightHand.IsVisible ||
+                LeftHand.TranslatePoint(new Point(),this).X < 0 ||
+                RightHand.TranslatePoint(new Point(RightHand.ActualWidth,0),this).X > ActualWidth + 1)
+                throw new InvalidOperationException("最小窗口双手提示超出边界");
+            if (preview != null) Capture(preview + ".compact-hands.png");
             foreach (char c in testLesson.Text)
             {
                 clock.Milliseconds += 200;
@@ -1114,17 +1128,24 @@ public partial class MainWindow : Window
             EmitText(" ");
             if (PracticeText.CaretPosition != beforeError || PracticeText.Target != expectedLast || model.State.Caret != caretBefore || model.State.WrongKey == null || model.State.Live!.Score != earned)
                 throw new InvalidOperationException();
+            var expectedCue = Fingering.For(expectedLast);
+            if (!StreamGuide.Text.Contains(expectedCue.Hint) ||
+                (LeftHand.Lit != expectedCue.Primary && RightHand.Lit != expectedCue.Primary))
+                throw new InvalidOperationException("按错时应保持目标键指法");
             if (preview != null) Capture(preview + ".wrong.png");
             await Send("\b");
             if (model.State.Caret != caretBefore || model.State.WrongKey != null || model.State.Live!.Score != earned)
                 throw new InvalidOperationException();
             EmitText(expectedLast.ToString());
             if (!model.State.ExpectingSpace || PracticeText.Target != '·') throw new InvalidOperationException();
+            if (RightHand.Lit != Digit.RightThumb || LeftHand.Lit != Digit.None || !StreamGuide.Text.Contains("右手拇指"))
+                throw new InvalidOperationException("空格指法错误");
             if (preview != null) Capture(preview + ".space.png");
             EmitText(" ");
             if (model.State.Index != 1 || model.State.Typed != "") throw new InvalidOperationException();
             await Send("Pause");
-            if (!PauseCard.IsVisible) throw new InvalidOperationException();
+            if (!PauseCard.IsVisible || LeftHand.Lit != Digit.None || RightHand.Lit != Digit.None)
+                throw new InvalidOperationException("暂停时应熄灭指法提示");
             if (preview != null) Capture(preview + ".paused.png");
             await Send("Resume");
             foreach (char c in string.Join(" ", words.Skip(1)))
