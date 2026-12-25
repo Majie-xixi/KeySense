@@ -1,3 +1,4 @@
+using static KeySense.Core.I18n;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -66,7 +67,9 @@ public partial class MainWindow : Window
         DataContext = vm;
         BuildKeyboard();
         InitializeStreamView();
+        InitializeLanguagePicker();
         ApplyTheme();
+        if (Catalog.HasInvalidTranslations) Notice.Text = T("language.invalid");
         SourceInitialized += (_, _) =>
         {
             UpdateWindowFrame();
@@ -95,18 +98,18 @@ public partial class MainWindow : Window
         if (Trainer.Saving) { closing = false; return; }
         if (Trainer.IsTest) await Send("Test");
         await Send("End");
-        if (Trainer.Unsaved && MessageBox.Show("本轮尚未保存，仍要退出吗？", "KeySense", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        if (Trainer.Unsaved && MessageBox.Show(T("exit.unsaved"), "KeySense", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         closing = true;
         timer.Stop();
         await Dispatcher.InvokeAsync(Close, DispatcherPriority.Background);
     }
 
-    void ShowDialog(string title, string body, string primaryText, Func<Task> onPrimary, string secondaryText = "取消")
+    void ShowDialog(string title, string body, string primaryText, Func<Task> onPrimary, string? secondaryText = null)
     {
         DialogTitle.Text = title;
         DialogBody.Text = body;
         DialogPrimary.Content = primaryText;
-        DialogSecondary.Content = secondaryText;
+        DialogSecondary.Content = secondaryText ?? T("action.cancel");
         pendingDialogAction = onPrimary;
         DialogOverlay.Visibility = Visibility.Visible;
     }
@@ -127,18 +130,18 @@ public partial class MainWindow : Window
                 string aiDir = System.IO.Path.Combine(Trainer.DirectoryPath, "AI");
                 string body = ex is System.IO.InvalidDataException
                     ? ex.Message
-                    : $"导入专项课程失败。\n\n目录：{aiDir}\n错误：{ex.GetType().Name}";
-                ShowDialog("无法导入专项课程", body, "打开 AI 目录", () =>
+                    : T("import.failed", aiDir, ex.GetType().Name);
+                ShowDialog(T("import.title"), body, T("import.open"), () =>
                 {
                     System.IO.Directory.CreateDirectory(aiDir);
                     Process.Start(new ProcessStartInfo(aiDir) { UseShellExecute = true });
                     return Task.CompletedTask;
-                }, "关闭");
+                }, T("window.close"));
             }
             else
             {
                 MessageBox.Show(ex is System.IO.InvalidDataException ? ex.Message :
-                    "操作未完成。请检查本地目录及课程文件格式。\n" + ex.GetType().Name, "KeySense");
+                    T("action.failed") + ex.GetType().Name, "KeySense");
             }
             model.Refresh();
         }
@@ -146,7 +149,7 @@ public partial class MainWindow : Window
 
     async void OnText(object sender, TextCompositionEventArgs e)
     {
-        if (DialogOverlay.IsVisible || Overlay.IsVisible || ReportOverlay.IsVisible || UpdateOverlay.IsVisible || Welcome.IsVisible || e.Text.Length == 0) return;
+        if (LanguagePicker.IsDropDownOpen || DialogOverlay.IsVisible || Overlay.IsVisible || ReportOverlay.IsVisible || UpdateOverlay.IsVisible || Welcome.IsVisible || e.Text.Length == 0) return;
         e.Handled = true;
         if (e.Text.Length != 1 || e.Text[0] is < ' ' or > '~')
         {
@@ -160,11 +163,12 @@ public partial class MainWindow : Window
 
     void RejectBatch()
     {
-        if (!Trainer.Unsaved) Notice.Text = "已忽略粘贴或非单键输入。请切换英文布局，逐键练习。";
+        if (!Trainer.Unsaved) Notice.Text = T("typing.paste");
     }
 
     async void OnKey(object sender, KeyEventArgs e)
     {
+        if (LanguagePicker.IsDropDownOpen) return;
         if (e.Key == Key.F11)
         {
             e.Handled = true;
@@ -259,8 +263,8 @@ public partial class MainWindow : Window
                     else
                     {
                         await Send("Pause");
-                        ShowDialog("练习 " + Route(weak), "将结束并保存当前练习，专项完成后按 Enter 回到原模式。",
-                            "开始专项", () => Send("Practice:" + weak));
+                        ShowDialog(T("drill.name", Route(weak)), T("drill.weakHelp"),
+                            T("drill.start"), () => Send("Practice:" + weak));
                     }
                 }
                 return;
@@ -273,20 +277,20 @@ public partial class MainWindow : Window
                 Overlay.Visibility = Visibility.Visible;
                 return;
             case "RunTarget":
-                var target = layer == Layer.误触 ? selectedKeys[..1] : selectedKeys;
+                var target = layer == Layer.Slips ? selectedKeys[..1] : selectedKeys;
                 async Task BeginTarget()
                 {
                     Overlay.Visibility = Visibility.Collapsed;
                     await Send("Practice:" + target);
                 }
                 if (model.State.Result == null && !Trainer.NeedsStart)
-                    ShowDialog("开始键位专项", "将结束当前练习并保存已结算的进度。专项完成后按 Enter 回到原模式的下一轮。", "开始练习", BeginTarget);
+                    ShowDialog(T("drill.title"), T("drill.help"), T("drill.begin"), BeginTarget);
                 else await BeginTarget();
                 return;
             case "History":
                 await Send("Pause");
                 SetHistoryPage(false);
-                DataDirLabel.Text = $"数据目录：{Trainer.DirectoryPath}";
+                DataDirLabel.Text = T("data.path", Trainer.DirectoryPath);
                 RenderHistoryRows();
                 Overlay.Visibility = Visibility.Visible;
                 return;
@@ -306,7 +310,7 @@ public partial class MainWindow : Window
                 {
                     Clipboard.SetText(lastReportMarkdown);
                     ReportModalStatus.Foreground = theme.Correct;
-                    ReportModalStatus.Text = "✓ 已复制到剪贴板，可直接 Ctrl+V 粘贴给 AI";
+                    ReportModalStatus.Text = T("report.copied");
                 }
                 return;
             case "ReportClose":
@@ -330,26 +334,26 @@ public partial class MainWindow : Window
                 if (model.State.Live?.Course is { } backCourse && backCourse.Allowed.Length > 6)
                 {
                     char removed = char.ToUpperInvariant(backCourse.Order[backCourse.Allowed.Length - 1]);
-                    string testNote = Trainer.IsTest ? "\n（当前为测试模式，不影响正式进度）" : "\n历史记录会保留，但当前本课会重新开始。";
-                    ShowDialog("回退一键", $"确定将开放范围从 {backCourse.Allowed.Length}/26 回退至 {backCourse.Allowed.Length - 1}/26，暂时收起字母 {removed} 吗？{testNote}",
-                        "确认回退", () => Send("Back"));
+                    string testNote = Trainer.IsTest ? T("confirm.test") : T("confirm.backNote");
+                    ShowDialog(T("course.back"), T("confirm.back", backCourse.Allowed.Length, backCourse.Allowed.Length - 1, removed, testNote),
+                        T("confirm.goBack"), () => Send("Back"));
                 }
                 return;
             case "Advance":
                 if (model.State.Live?.Course is { } advCourse && advCourse.Allowed.Length < 26)
                 {
                     char added = char.ToUpperInvariant(advCourse.Order[advCourse.Allowed.Length]);
-                    string testNote = Trainer.IsTest ? "\n（当前为测试模式，不影响正式进度）" : "\n当前本课会重新开始。";
-                    ShowDialog("解锁下一键", $"确定提前解锁字母 {added}，将开放范围从 {advCourse.Allowed.Length}/26 调整为 {advCourse.Allowed.Length + 1}/26 吗？{testNote}",
-                        "确认解锁", () => Send("Advance"));
+                    string testNote = Trainer.IsTest ? T("confirm.test") : T("confirm.restart");
+                    ShowDialog(T("course.add"), T("confirm.add", added, advCourse.Allowed.Length, advCourse.Allowed.Length + 1, testNote),
+                        T("confirm.unlock"), () => Send("Advance"));
                 }
                 return;
             case "Unlock":
                 if (Trainer.NextKeys.Length > 0)
                 {
-                    string testNote = Trainer.IsTest ? "\n（当前为测试模式，不影响正式进度）" : "";
-                    ShowDialog("解锁下一组指法键", $"确定解锁新键组 {Trainer.NextKeys} 吗？新键将在下一轮指法练习中加入。{testNote}",
-                        "确认解锁", () => Send("Unlock"));
+                    string testNote = Trainer.IsTest ? T("confirm.test") : "";
+                    ShowDialog(T("course.group"), T("confirm.group", Trainer.NextKeys, testNote),
+                        T("confirm.unlock"), () => Send("Unlock"));
                 }
                 return;
             case "Export":
@@ -372,7 +376,7 @@ public partial class MainWindow : Window
         ReportCopy.IsEnabled = false;
         lastReportMarkdown = ReportPreview.Text = "";
         ReportModalStatus.Foreground = theme.Secondary;
-        ReportModalStatus.Text = "正在生成报告…";
+        ReportModalStatus.Text = T("report.progress");
         await reportGate.WaitAsync();
         try
         {
@@ -382,8 +386,8 @@ public partial class MainWindow : Window
             ReportCopy.IsEnabled = true;
             lastReportMarkdown = md;
             ReportPreview.Text = md;
-            string label = days <= 1 ? "今天" : $"最近 {days} 天";
-            ReportModalStatus.Text = $"已生成并保存{label}报告，点击“一键复制报告”即可粘贴给 AI";
+            string label = days <= 1 ? T("time.today") : T("time.recent", days);
+            ReportModalStatus.Text = T("report.done", label);
         }
         catch (Exception ex)
         {
@@ -398,7 +402,7 @@ public partial class MainWindow : Window
     {
         var dialog = new Microsoft.Win32.OpenFolderDialog
         {
-            Title = "选择新的 KeySense 数据目录（请在 Git 仓库外部选择）",
+            Title = T("data.select"),
             InitialDirectory = System.IO.Directory.Exists(Trainer.DirectoryPath) ? Trainer.DirectoryPath : ""
         };
         if (dialog.ShowDialog(this) != true) return;
@@ -410,7 +414,7 @@ public partial class MainWindow : Window
             if (useExisting)
             {
                 var confirm = MessageBox.Show(
-                    $"目标目录已存在 KeySense 训练库：\n{chosen}\n\n是否直接切换使用该目录的现有数据？（不覆盖目标数据）",
+                    T("data.existing", chosen),
                     "KeySense", MessageBoxButton.YesNo, MessageBoxImage.Question);
                 if (confirm != MessageBoxResult.Yes) return;
             }
@@ -418,12 +422,12 @@ public partial class MainWindow : Window
             await Send("End");
             if (Trainer.Unsaved)
             {
-                MessageBox.Show("当前训练记录尚未保存，请先重试保存后再迁移数据目录。", "KeySense");
+                MessageBox.Show(T("data.save"), "KeySense");
                 return;
             }
             KeySense.Infrastructure.DataLocation.Migrate(Trainer.DirectoryPath, chosen, useExisting, appDir: KeySense.Infrastructure.InstallLayout.Root);
             MessageBox.Show(
-                $"数据目录已切换至：\n{chosen}\n\n应用将自动重启生效。\n（原目录文件已保留作为备份，确认无误后可自行清理。）",
+                T("data.changed", chosen),
                 "KeySense");
             string launcher = System.IO.Path.Combine(KeySense.Infrastructure.InstallLayout.Root,"KeySense.exe");
             var exe = System.IO.File.Exists(launcher) ? launcher : Environment.ProcessPath;
@@ -435,7 +439,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "更改数据目录失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(ex.Message, T("data.failed"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -453,8 +457,8 @@ public partial class MainWindow : Window
         availableRelease = null;
         updateCts?.Cancel();
         updateCts = new CancellationTokenSource();
-        UpdateSummary.Text = $"当前版本  v{updater.CurrentVersion}";
-        UpdateStatus.Text = "正在检查 GitHub Releases…";
+        UpdateSummary.Text = T("update.version", updater.CurrentVersion);
+        UpdateStatus.Text = T("update.checking");
         UpdateStatus.Foreground = theme.Secondary;
         UpdateInstall.Visibility = Visibility.Collapsed;
         UpdateProgressBox.Visibility = Visibility.Collapsed;
@@ -484,7 +488,7 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            UpdateStatus.Text = "已取消检查";
+            UpdateStatus.Text = T("update.cancel");
         }
         catch (Exception ex)
         {
@@ -509,7 +513,7 @@ public partial class MainWindow : Window
         UpdateProgressBox.Visibility = Visibility.Visible;
         UpdateProgressFill.Width = 0;
         UpdateStatus.Foreground = theme.Secondary;
-        UpdateStatus.Text = "正在下载安装包…";
+        UpdateStatus.Text = T("update.downloading");
         string? stagedDir = null;
         try
         {
@@ -517,8 +521,8 @@ public partial class MainWindow : Window
             var progress = new Progress<double>(ratio =>
             {
                 UpdateProgressFill.Width = barMax * Math.Clamp(ratio, 0, 1);
-                UpdateStatus.Text = ratio < 0.88 ? $"正在下载安装包…  {ratio / 0.88:P0}" :
-                    ratio < 0.96 ? "正在校验 SHA-256 并解压…" : "校验通过，准备重启应用…";
+                UpdateStatus.Text = ratio < 0.88 ? T("update.progress", $"{ratio / 0.88:P0}") :
+                    ratio < 0.96 ? T("update.verify") : T("update.ready");
             });
             var cancellation = updateCts.Token;
             stagedDir = await updater.DownloadAndVerifyAsync(release, progress, cancellation);
@@ -528,7 +532,7 @@ public partial class MainWindow : Window
             if (Trainer.Unsaved)
             {
                 UpdateStatus.Foreground = theme.Error;
-                UpdateStatus.Text = "当前训练记录尚未保存，请先重试保存后再更新";
+                UpdateStatus.Text = T("update.unsaved");
                 return;
             }
             cancellation.ThrowIfCancellationRequested();
@@ -540,7 +544,7 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            UpdateStatus.Text = "已取消下载";
+            UpdateStatus.Text = T("update.cancelDownload");
         }
         catch (Exception ex)
         {
@@ -575,7 +579,7 @@ public partial class MainWindow : Window
         int samples = s.Result?.Total ?? s.AccuracySamples;
         int hits = s.Result?.Correct ?? s.AccuracyHits;
         Accuracy.Text = samples == 0 ? "—" : s.Accuracy.ToString("0.0%");
-        AccuracyLabel.Text = s.Result == null ? $"首击 {hits}/{samples}" : "首击准确率";
+        AccuracyLabel.Text = s.Result == null ? T("metric.first", hits, samples) : T("metric.accuracy");
         Duration.Text = $"{s.ActiveMs / 60000:00}:{s.ActiveMs / 1000 % 60:00}";
     }
 
@@ -586,9 +590,9 @@ public partial class MainWindow : Window
         Metrics(s);
         Welcome.Visibility = Show(Trainer.NeedsStart);
         TestBanner.Visibility = Show(Trainer.IsTest);
-        Trial.Content = Trainer.IsTest ? "退出测试" : "测试模式";
+        Trial.Content = Trainer.IsTest ? T("nav.exitTest") : T("nav.test");
         Trial.Foreground = Trainer.IsTest ? theme.Accent : theme.Secondary;
-        TrialStart.Content = Trainer.IsTest ? "退出测试 · 当前不记录" : "测试模式 · 不记录";
+        TrialStart.Content = Trainer.IsTest ? T("test.exit") : T("test.start");
         HistoryButton.IsEnabled = !Trainer.IsTest;
         SummaryAnalysis.Visibility = Show(!Trainer.IsTest);
         SummaryAnalysis.IsEnabled = !Trainer.Saving && !Trainer.Unsaved;
@@ -599,24 +603,24 @@ public partial class MainWindow : Window
             b.Foreground = active ? theme.Accent : theme.Secondary;
             b.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
         }
-        TitleBlock.Text = lesson.Drill ? $"指法练习 / {lesson.Focus.ToUpperInvariant()}" :
-            lesson.Mode == "专项" ? "专项训练" : "英文盲打";
-        Reason.Text = lesson.Reason;
+        TitleBlock.Text = lesson.Drill ? T("practice.fingers", lesson.Focus.ToUpperInvariant()) :
+            lesson.Mode == "专项" ? T("practice.drill") : T("practice.words");
+        Reason.Text = lesson.Reason?.ToString() ?? "";
         Retry.Visibility = Show(Trainer.Unsaved);
         Next.Visibility = Show(s.Result != null && !Trainer.Unsaved);
         Pause.Visibility = Skip.Visibility = Show(s.Result == null && !s.Paused);
         Restart.Visibility = Show(s.Live == null && s.Result != null);
         PauseRestart.Visibility = Show(s.Live == null && s.Result == null);
-        string unlockText = Trainer.NextKeys.Length == 0 ? "已全部解锁" : $"解锁下一组  {Trainer.NextKeys}";
+        string unlockText = Trainer.NextKeys.Length == 0 ? T("course.all") : T("course.nextGroup", Trainer.NextKeys);
         Unlock.Visibility = Show(lesson.Drill && s.Result != null);
         Unlock.Content = unlockText;
         Unlock.IsEnabled = Trainer.NextKeys.Length > 0;
         PauseUnlock.Visibility = Show(lesson.Drill && s.Result == null);
         PauseUnlock.Content = unlockText;
         PauseUnlock.IsEnabled = Trainer.NextKeys.Length > 0;
-        Notice.Text = Trainer.Saving ? "正在保存…" : Trainer.Notice != "" ? Trainer.Notice :
-            Trainer.IsTest ? "测试模式  ·  不写入训练记录、目标或解锁进度" :
-            "F 和 J 是基准键  ·  敲对变绿前进，敲错标红提示";
+        Notice.Text = Trainer.Saving ? T("save.busy") : Trainer.Notice != "" ? Trainer.Notice :
+            Trainer.IsTest ? T("test.notice") :
+            T("practice.notice");
         Prompt.Inlines.Clear();
         Entry.Inlines.Clear();
         Guide.ToolTip = null;
@@ -631,14 +635,14 @@ public partial class MainWindow : Window
         {
             Prompt.Foreground = theme.Accent;
             Prompt.FontFamily = FontFamily;
-            Prompt.Text = r.Interrupted ? "训练中止" : "本轮完成";
-            Entry.Inlines.Add(new Run($"首击正确 {r.Correct}/{r.Total}   ·   跳过 {r.Skips}   ·   有效 {r.ActiveMs / 1000d:F1} 秒")
+            Prompt.Text = r.Interrupted ? T("result.stopped") : T("result.complete");
+            Entry.Inlines.Add(new Run(T("result.round", r.Correct, r.Total, r.Skips, $"{r.ActiveMs / 1000d:F1}"))
             {
                 FontFamily = FontFamily,
                 FontSize = 15,
                 Foreground = theme.Secondary
             });
-            Guide.Text = Trainer.Unsaved ? Trainer.Notice : Trainer.Progress != "" ? Trainer.Progress : "按 Enter 进入下一轮，或选择重练";
+            Guide.Text = Trainer.Unsaved ? Trainer.Notice : Trainer.Progress != "" ? Trainer.Progress : T("result.next");
             Guide.ToolTip = Guide.Text;
             Highlight();
             return;
@@ -686,9 +690,9 @@ public partial class MainWindow : Window
         var cue = Fingering.For(s.ExpectingSpace ? ' ' : s.Word[target]);
         Highlight(s.Paused ? null : cue, s.WrongKey != null);
         guide.Foreground = s.Hint != "" ? theme.Error : theme.Secondary;
-        guide.Text = s.Idle ? $"已自动暂停，继续输入即可恢复  ·  {cue.Hint}" :
+        guide.Text = s.Idle ? T("typing.idle", cue.Hint) :
             s.Hint != "" ? $"{s.Hint}  ·  {cue.Hint}" :
-            ReviewDeck.Visibility == Visibility.Visible ? $"下方为{(s.Live?.Endless == true ? "上一组" : "上一课")}分析  ·  {cue.Hint} 继续" :
+            ReviewDeck.Visibility == Visibility.Visible ? T("typing.resume", T(s.Live?.Endless == true ? "period.group" : "period.lesson"), cue.Hint) :
             cue.Hint;
     }
 
@@ -707,7 +711,7 @@ public partial class MainWindow : Window
         RecordRows.Children.Clear();
         if (Trainer.History.Count == 0)
         {
-            Rows.Text = "还没有训练记录，完成第一轮后回来看看。";
+            Rows.Text = T("history.empty");
             Rows.Visibility = Visibility.Visible;
             return;
         }
@@ -715,8 +719,8 @@ public partial class MainWindow : Window
         var mono = new FontFamily("Cascadia Mono, JetBrains Mono, Consolas");
         foreach (var r in Trainer.History)
         {
-            string modeName = r.Mode == "连续" ? "全键" : r.Mode;
-            string kind = r.Interrupted ? "中断" : r.Review ? "复测" : "训练";
+            string modeName = ModeName(r.Mode);
+            string kind = r.Interrupted ? T("history.stopped") : r.Review ? T("history.review") : T("history.practice");
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(106) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(116) });
@@ -784,9 +788,9 @@ public partial class MainWindow : Window
             };
             Grid.SetColumn(accBlock, 3);
 
-            string detail = $"跳过 {r.Skips}  ·  " + (r.InputModel == InteractionModels.CharBlock
-                ? $"首错 {r.Total - r.Correct}"
-                : $"纠错 {r.RepairMs / 1000d:F1}s");
+            string detail = T("history.skips", r.Skips) + (r.InputModel == InteractionModels.CharBlock
+                ? T("history.errors", r.Total - r.Correct)
+                : T("history.repair", $"{r.RepairMs / 1000d:F1}"));
             var detailBlock = new TextBlock
             {
                 Text = detail,
@@ -1008,6 +1012,14 @@ public partial class MainWindow : Window
             }
             var preview = Environment.GetEnvironmentVariable("KEYSENSE_PREVIEW");
             if (preview != null) Capture(preview + ".welcome.png");
+            if (FindName("LanguagePicker") is not ComboBox languages || languages.Items.Count < 2)
+                throw new InvalidOperationException("Language choices unavailable");
+            languages.SelectedValue = "en-US";
+            UpdateLayout();
+            if (!Equals(Gradual.Content,"Progressive") || !StartLevel.Items[0].ToString()!.Contains("keys"))
+                throw new InvalidOperationException("Welcome page did not change languages");
+            if (preview != null) Capture(preview + ".welcome-en.png");
+            languages.SelectedValue = "zh-CN";
             await Send("Test");
             if (TestBanner.Visibility != Visibility.Visible) throw new InvalidOperationException();
             await Send("指法");
@@ -1040,6 +1052,13 @@ public partial class MainWindow : Window
                 RightHand.TranslatePoint(new Point(RightHand.ActualWidth,0),this).X > ActualWidth + 1)
                 throw new InvalidOperationException("最小窗口双手提示超出边界");
             if (preview != null) Capture(preview + ".compact-hands.png");
+            languages.SelectedValue = "en-US";
+            UpdateLayout();
+            if (!Equals(KeysToggle.Content, "Hide keyboard") || !CourseInfo.Text.Contains("samples") ||
+                !Notice.Text.Contains("history", StringComparison.OrdinalIgnoreCase) || !ReferenceEquals(testLesson, model.State.Lesson) ||
+                WinClose.TranslatePoint(new Point(WinClose.ActualWidth, 0), this).X > ActualWidth + 1)
+                throw new InvalidOperationException($"Language switch: {KeysToggle.Content} / {CourseInfo.Text} / {Notice.Text} / same lesson={ReferenceEquals(testLesson,model.State.Lesson)}");
+            if (preview != null) Capture(preview + ".compact-en.png");
             foreach (char c in testLesson.Text)
             {
                 clock.Milliseconds += 200;
@@ -1050,6 +1069,9 @@ public partial class MainWindow : Window
                 !TestBanner.IsVisible || Trainer.History.Count != 0 || !ReviewDeck.IsVisible)
                 throw new InvalidOperationException("弱点入口或测试隔离失效");
             if (preview != null) Capture(preview + ".compact.png");
+            if (!Equals(((Button)ReviewTabs.Children[0]).Content, shortReview ? "Pairs · ms" : "Pairs"))
+                throw new InvalidOperationException("English review tab unavailable");
+            languages.SelectedValue = "zh-CN";
             WeakPractice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (model.State.Lesson.Mode != "专项" || model.State.Lesson.Focus != testLesson.Focus || !GuideDeck.IsVisible)
                 throw new InvalidOperationException("未进入弱点专项");
@@ -1133,6 +1155,13 @@ public partial class MainWindow : Window
                 (LeftHand.Lit != expectedCue.Primary && RightHand.Lit != expectedCue.Primary))
                 throw new InvalidOperationException("按错时应保持目标键指法");
             if (preview != null) Capture(preview + ".wrong.png");
+            languages.SelectedValue = "en-US";
+            if (!StreamGuide.Text.Contains("Finish the letter") || !StreamGuide.Text.Contains(expectedCue.Hint) ||
+                model.State.Caret != caretBefore || model.State.Live?.Score != earned ||
+                model.State.WrongKey != " " || model.State.Lesson.Text != string.Join(" ", words))
+                throw new InvalidOperationException("Lost the current word, error or score during a language change");
+            if (preview != null) Capture(preview + ".wrong-en.png");
+            languages.SelectedValue = "zh-CN";
             await Send("\b");
             if (model.State.Caret != caretBefore || model.State.WrongKey != null || model.State.Live!.Score != earned)
                 throw new InvalidOperationException();
@@ -1141,6 +1170,10 @@ public partial class MainWindow : Window
             if (RightHand.Lit != Digit.RightThumb || LeftHand.Lit != Digit.None || !StreamGuide.Text.Contains("右手拇指"))
                 throw new InvalidOperationException("空格指法错误");
             if (preview != null) Capture(preview + ".space.png");
+            languages.SelectedValue = "en-US";
+            if (!StreamGuide.Text.Contains("Right thumb") || RightHand.Lit != Digit.RightThumb)
+                throw new InvalidOperationException("English space hint unavailable");
+            languages.SelectedValue = "zh-CN";
             EmitText(" ");
             if (model.State.Index != 1 || model.State.Typed != "") throw new InvalidOperationException();
             await Send("Pause");
@@ -1186,8 +1219,8 @@ public partial class MainWindow : Window
             {
                 ((Button)Layers.Children[(int)mode]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if (layer != mode || Map.Children.Count < 30) throw new InvalidOperationException();
-                if (mode == Layer.键对 && preview != null) Capture(preview + ".analysis.png");
-                if (mode == Layer.误触)
+                if (mode == Layer.Pairs && preview != null) Capture(preview + ".analysis.png");
+                if (mode == Layer.Slips)
                 {
                     if (Routes.Children.Count == 0) throw new InvalidOperationException();
                     ((Button)Routes.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -1196,6 +1229,11 @@ public partial class MainWindow : Window
             }
             ((Button)Map.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (selectedKeys != "q") throw new InvalidOperationException();
+            languages.SelectedValue = "en-US";
+            if (selectedKeys != "q" || !Totals.Text.StartsWith("Last lesson") || days != 0)
+                throw new InvalidOperationException("Language switch reset the analysis selection");
+            if (preview != null) Capture(preview + ".analysis-en.png");
+            languages.SelectedValue = "zh-CN";
             SetHistoryPage(false);
             Overlay.Visibility = Visibility.Collapsed;
             if (model.State.Result != null || model.State.Live?.TodayLessons != 1)
@@ -1242,6 +1280,10 @@ public partial class MainWindow : Window
             if (!Prompt.Text.Contains("本轮完成") || !Guide.Text.Contains("复测") || !ReviewDeck.IsVisible)
                 throw new InvalidOperationException($"指法结算异常：{Prompt.Text} / {Guide.Text} / {Trainer.Progress} / {ReviewDeck.IsVisible}");
             if (model.State.Result?.Accuracy != 1 || Trainer.History.Count != 3) throw new InvalidOperationException();
+            languages.SelectedValue = "en-US";
+            if (!Guide.Text.Contains("Retest") || !Prompt.Text.Contains("Round complete") || !ReviewDeck.IsVisible)
+                throw new InvalidOperationException("Completed round did not switch languages");
+            languages.SelectedValue = "zh-CN";
             await Send("Enter");
             if (!GuideDeck.IsVisible || ReviewDeck.IsVisible) throw new InvalidOperationException("下一轮未恢复指法提示");
             await Send("英文");
@@ -1251,6 +1293,11 @@ public partial class MainWindow : Window
             await Task.WhenAll(LoadReportAsync(1), LoadReportAsync(7), LoadReportAsync(30));
             if (!ReportCopy.IsEnabled || !ReportPreview.Text.StartsWith("# KeySense · 最近 30 天")
                 || lastReportMarkdown != ReportPreview.Text) throw new InvalidOperationException();
+            languages.SelectedValue = "en-US";
+            await LoadReportAsync(30);
+            if (!ReportPreview.Text.StartsWith("# KeySense · Last 30 days") || !ReportPreview.Text.Contains("## Drills")
+                || Trainer.History.Count != 3 || !Trainer.History.Any(r => r.Mode == "指法"))
+                throw new InvalidOperationException("Localized report lost an original mode ID");
             Application.Current.Shutdown(0);
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); Application.Current.Shutdown(2); }

@@ -1,3 +1,4 @@
+using static KeySense.Core.I18n;
 using KeySense.Deployment;
 using System.Text.Json;
 
@@ -28,7 +29,7 @@ public static class InstallLayout
             return dir.FullName;
         var root = dir.Parent.Parent?.FullName;
         if (root == null || !File.Exists(Path.Combine(root,"KeySense.exe")))
-            throw new InvalidDataException("分层安装缺少启动器，请使用安装程序修复。");
+            throw new InvalidDataException(T("update.noLauncher"));
         return root;
     }
 }

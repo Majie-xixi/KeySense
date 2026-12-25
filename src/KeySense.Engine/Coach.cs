@@ -12,27 +12,30 @@ public static class Coach
     public static bool Unlock(List<Round> history,int stage,Settings cfg) =>
         UnlockReasons(history,stage,cfg).Count==0;
 
-    public static List<string> UnlockReasons(List<Round> history,int stage,Settings cfg)
+    public static List<string> UnlockReasons(List<Round> history,int stage,Settings cfg) =>
+        UnlockMessages(history,stage,cfg).Select(m => m.ToString()).ToList();
+
+    internal static List<LocalizedMessage> UnlockMessages(List<Round> history,int stage,Settings cfg)
     {
         var recent=history.Where(r=>r.Mode=="指法" && r.Stage==stage && !r.Interrupted && r.InputModel==InteractionModels.CharBlock).ToList();
         var two=recent.Take(2).ToArray();
-        List<string> reasons=[];
-        if(two.Length==0) return ["请先完成两轮指法"];
-        if(two.Length<2) reasons.Add("还需一轮");
+        List<LocalizedMessage> reasons=[];
+        if(two.Length==0) return [new LocalizedMessage("unlock.first")];
+        if(two.Length<2) reasons.Add(new LocalizedMessage("unlock.one"));
         if(!two.Any(r=>r.Review) || (two.Length==2 && two[0].MaterialId==two[1].MaterialId))
-            reasons.Add("需换题复测");
-        if(two.Any(r=>r.Skips>0)) reasons.Add("连续两轮不跳过");
-        if(two.Any(r=>r.Accuracy<cfg.Threshold)) reasons.Add($"连续两轮达到 {cfg.Threshold:0.##%}");
+            reasons.Add(new LocalizedMessage("unlock.retest"));
+        if(two.Any(r=>r.Skips>0)) reasons.Add(new LocalizedMessage("unlock.skip"));
+        if(two.Any(r=>r.Accuracy<cfg.Threshold)) reasons.Add(new LocalizedMessage("unlock.accuracy", $"{cfg.Threshold:0.##%}"));
         foreach(char c in two[0].Focus)
         {
             var key=c.ToString();
-            if(two.Any(r=>!r.Keys.ContainsKey(key))) reasons.Add($"两轮都需练 {char.ToUpperInvariant(c)}");
+            if(two.Any(r=>!r.Keys.ContainsKey(key))) reasons.Add(new LocalizedMessage("unlock.use", char.ToUpperInvariant(c)));
             var samples=recent.SelectMany(r=>r.Keys.TryGetValue(key,out var strokes)?
                 strokes.AsEnumerable().Reverse():[]).Take(100).ToList();
             if(samples.Count<cfg.Samples)
-                reasons.Add($"{char.ToUpperInvariant(c)} 还差 {cfg.Samples-samples.Count} 次");
+                reasons.Add(new LocalizedMessage("unlock.samples", char.ToUpperInvariant(c), cfg.Samples-samples.Count));
             else if(samples.Count(s=>s.Correct)<samples.Count*cfg.Threshold)
-                reasons.Add($"{char.ToUpperInvariant(c)} 需达到 {cfg.Threshold:0.##%}");
+                reasons.Add(new LocalizedMessage("unlock.keyAccuracy", char.ToUpperInvariant(c), $"{cfg.Threshold:0.##%}"));
         }
         return reasons;
     }
@@ -59,6 +62,12 @@ public static class Coach
 
     public static (string key,string why) Priority(IEnumerable<Round> rounds, DateTimeOffset now)
     {
+        var (key, reason) = PriorityMessage(rounds,now);
+        return (key,reason.ToString());
+    }
+
+    static (string key,LocalizedMessage why) PriorityMessage(IEnumerable<Round> rounds, DateTimeOffset now)
+    {
         int[] intervals=[10,1440,4320,10080,20160,43200];
         var ranked=rounds.Where(r=>!r.Interrupted && r.InputModel==InteractionModels.CharBlock).SelectMany(r=>r.Keys.Select(p=>(r,p.Key,p.Value)))
             .GroupBy(t=>t.Key).Select(g=>{
@@ -72,15 +81,15 @@ public static class Coach
                 double trend=Math.Max(0,data.Take(10).Count(x=>!x.Correct)/10d-errors);
                 var score=.35*Math.Min(1,errors*6)+.25*Math.Clamp((median-200)/500d,0,1)
                     +.15*variation+.15*(due?1:0)+.1*trend;
-                return (g.Key,data.Length,score,why:$"{g.Key.ToUpperInvariant()} · 近 {data.Length} 次错 {data.Count(x=>!x.Correct)} 次"+(due?" · 到期复习":""));
+                return (g.Key,data.Length,score,why:new LocalizedMessage("reason.history", g.Key.ToUpperInvariant(), data.Length, data.Count(x=>!x.Correct), due ? new LocalizedMessage("reason.due") : null));
             }).Where(x=>x.Length>=20).OrderByDescending(x=>x.score).FirstOrDefault();
-        return ranked.Key==null?("","积累样本，先保持准确"): (ranked.Key,ranked.why);
+        return ranked.Key==null?("",new LocalizedMessage("reason.start")): (ranked.Key,ranked.why);
     }
 
     public static Lesson Make(string mode,int stage,List<Round> history,Random random,DateTimeOffset now)
     {
         var prior=history.Where(r=>r.Mode==mode && !r.Interrupted && r.InputModel==InteractionModels.CharBlock).ToList();
-        var (weak,why)=Priority(prior,now);
+        var (weak,why)=PriorityMessage(prior,now);
         bool drill=mode=="指法";
         var previous=prior.FirstOrDefault(r=>!drill || r.Stage==stage);
         bool review=previous is {Review:false};
@@ -115,6 +124,6 @@ public static class Coach
             }
             id=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16];
         } while(prior.Any(r=>r.MaterialId==id));
-        return new(mode,text,drill,review,focus,drill?stage:0,review?"换组复测 · 检查刚练过的内容":why,id,wordIds);
+        return new(mode,text,drill,review,focus,drill?stage:0,review?new LocalizedMessage("reason.review"):why,id,wordIds);
     }
 }

@@ -179,7 +179,7 @@ internal sealed class Continuous
         random.Shuffle(result);
         string text=string.Join(' ',result);
         var id=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16];
-        return new("连续",text,Focus:focus,Reason:"全键进阶",MaterialId:id,TrailingSpace:trailingSpace);
+        return new("连续",text,Focus:focus,Reason:new LocalizedMessage("reason.full"),MaterialId:id,TrailingSpace:trailingSpace);
     }
 
     public Snapshot Read()

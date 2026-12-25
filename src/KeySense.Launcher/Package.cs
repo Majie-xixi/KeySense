@@ -17,6 +17,16 @@ internal static partial class Package
     internal static bool IsVersion(string value) =>
         Version.TryParse(value, out var v) && v.Revision < 0 && v.Build >= 0 && v.ToString() == value;
 
+    static string PackageError(string key)
+    {
+#if NETFRAMEWORK
+        // The standalone launcher records the failure type and displays its own recovery message.
+        return key;
+#else
+        return KeySense.Core.I18n.T(key);
+#endif
+    }
+
     static FileVersionInfo VersionInfo(string path)
     {
         // GetFileVersionInfo may report empty fields past MAX_PATH even when
@@ -31,7 +41,7 @@ internal static partial class Package
     internal static void CheckDirectory(string path)
     {
         if ((File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
-            throw new InvalidDataException("程序目录不能是链接。");
+            throw new InvalidDataException(PackageError("package.link"));
     }
 
     static bool Matches(string path, string hash)
@@ -48,16 +58,16 @@ internal static partial class Package
         CheckDirectory(dir);
         string list = Path.Combine(dir, Manifest);
         if ((File.GetAttributes(list) & FileAttributes.ReparsePoint) != 0)
-            throw new InvalidDataException("无效的程序文件清单。");
+            throw new InvalidDataException(PackageError("package.invalid"));
         var files = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         foreach (var line in File.ReadLines(list))
         {
             var match = Regex.Match(line, @"^([a-fA-F0-9]{64})  ((?:[a-z]{2}(?:-[A-Za-z]{2,4})?/[A-Za-z0-9._-]+\.resources\.dll|[A-Za-z0-9_][A-Za-z0-9._-]*\.(?:dll|exe)|KeySense\.App\.(?:deps|runtimeconfig)\.json))$");
-            if (!match.Success) throw new InvalidDataException("程序文件清单包含未知文件。");
+            if (!match.Success) throw new InvalidDataException(PackageError("package.extra"));
             files.Add(match.Groups[2].Value.Replace('/', Path.DirectorySeparatorChar), match.Groups[1].Value);
         }
         if (!files.ContainsKey(Exe) || !files.ContainsKey("KeySense.App.dll"))
-            throw new InvalidDataException("缺少程序入口。");
+            throw new InvalidDataException(PackageError("package.missing"));
         return files;
     }
 
@@ -69,14 +79,14 @@ internal static partial class Package
         {
             CheckDirectory(child);
             if (Directory.GetDirectories(child).Length != 0 || Directory.GetFiles(child).Length == 0)
-                throw new InvalidDataException("程序包包含未知目录。");
+                throw new InvalidDataException(PackageError("package.unknown"));
             actual.AddRange(Directory.GetFiles(child));
         }
         if (actual.Count != expected.Count + 1 || expected.Any(f => !Matches(Path.Combine(dir, f.Key), f.Value)))
-            throw new InvalidDataException("程序文件缺失或校验失败。");
+            throw new InvalidDataException(PackageError("package.corrupt"));
         var info = VersionInfo(Path.Combine(dir, Exe));
         if (!IsVersion(version) || info.ProductName != "KeySense.App" || info.FileVersion != version + ".0")
-            throw new InvalidDataException("程序版本与更新版本不一致。");
+            throw new InvalidDataException(PackageError("package.version"));
     }
 
     // Never recursively delete a version directory. Preserve unknown or changed files.

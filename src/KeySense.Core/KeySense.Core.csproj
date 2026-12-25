@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-
+    <EmbeddedResource Include="Languages/*.json" WithCulture="false"
+                      LogicalName="KeySense.Languages.%(Filename).json" />
   </ItemGroup>
 </Project>

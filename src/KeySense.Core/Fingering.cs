@@ -1,3 +1,4 @@
+using static KeySense.Core.I18n;
 namespace KeySense.Core;
 
 // US QWERTY. The first eight fingers follow the order used by the keyboard zones.
@@ -32,14 +33,14 @@ public readonly record struct Fingering(string Key, Finger Primary, Finger Shift
 
     public static string Name(Finger finger) => finger switch
     {
-        Finger.LeftLittle => "左手小指", Finger.LeftRing => "左手无名指",
-        Finger.LeftMiddle => "左手中指", Finger.LeftIndex => "左手食指",
-        Finger.RightIndex => "右手食指", Finger.RightMiddle => "右手中指",
-        Finger.RightRing => "右手无名指", Finger.RightLittle => "右手小指",
-        Finger.RightThumb => "右手拇指", _ => ""
+        Finger.LeftLittle => T("finger.leftLittle"), Finger.LeftRing => T("finger.leftRing"),
+        Finger.LeftMiddle => T("finger.leftMiddle"), Finger.LeftIndex => T("finger.leftIndex"),
+        Finger.RightIndex => T("finger.rightIndex"), Finger.RightMiddle => T("finger.rightMiddle"),
+        Finger.RightRing => T("finger.rightRing"), Finger.RightLittle => T("finger.rightLittle"),
+        Finger.RightThumb => T("finger.thumb"), _ => ""
     };
 
     public string Hint => Shift != Finger.None
-        ? $"{Name(Shift)}按住 Shift  +  {Name(Primary)}按 {Key}"
-        : Key == "Space" ? "右手拇指  ·  空格" : $"{Name(Primary)}  ·  {Key}";
+        ? T("finger.shift", Name(Shift), Name(Primary), Key)
+        : Key == "Space" ? T("finger.space") : T("finger.key", Name(Primary), Key);
 }

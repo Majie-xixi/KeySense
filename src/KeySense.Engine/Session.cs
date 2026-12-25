@@ -1,3 +1,4 @@
+using static KeySense.Core.I18n;
 using KeySense.Core;
 
 namespace KeySense.Engine;
@@ -21,7 +22,9 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
     string Goal=>words[index];
     bool NeedsSpace=>index+1<words.Length || lesson.TrailingSpace;
     bool ExpectingSpace=>NeedsSpace && caret==Goal.Length;
-    string typed="", hint="";
+    string typed="";
+    string Hint => wrongKey == null ? "" : ExpectingSpace ? T("typing.space") :
+        wrongKey == " " ? T("typing.early") : T("typing.wrong", FormatKey(wrongKey));
     string? wrongKey;
     int index,caret,maxReached,total,right,speedChars,skips,backspaces,wrongPulse;
     bool paused,posHadError;
@@ -48,7 +51,7 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
         int attempts=total+attempted.Count;
         int ok=right+okInWord;
         return new(lesson,index,Goal,typed,caret,paused,
-            !paused && result==null && Gap>Limit,hint,caret,
+            !paused && result==null && Gap>Limit,Hint,caret,
             result?.Accuracy ?? (attempts==0 ? 0 : ok/(double)attempts),
             result?.Wpm ?? (duration==0 ? 0 : 12000.0*(speedChars+maxReached)/duration),
             duration,result,ExpectingSpace:ExpectingSpace,WrongKey:wrongKey,WrongPulse:wrongPulse,
@@ -94,7 +97,6 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
             {
                 if(last!=null) Tick();
                 wrongKey=null;
-                hint="";
                 previousStroke=null;
                 backspaces++;
                 return;
@@ -106,13 +108,11 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
             typed=typed[..caret];
             posHadError=false;
             previousStroke=null;
-            hint="";
             return;
         }
         if(k=="Skip")
         {
             Tick();
-            hint="";
             wrongKey=null;
             Settle(true);
             return;
@@ -126,8 +126,6 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
             posHadError=true;
             wrongKey=k;
             wrongPulse++;
-            hint=ExpectingSpace?"词尾请按空格继续":
-                k==" "?"先敲完当前字母，再按空格":$"按成了 {FormatKey(k)}";
             if(!ExpectingSpace)
             {
                 bool firstAttempt=attempted.Add(caret);
@@ -145,7 +143,6 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
             return;
         }
         wrongKey=null;
-        hint="";
         if(ExpectingSpace)
         {
             previousStroke=elapsed;
@@ -214,7 +211,7 @@ public sealed class Session(Lesson lesson, TimeProvider clock, Settings? setting
         else speedChars+=Goal.Length+(NeedsSpace?1:0);
         if(index+1==words.Length){ Finish(false); return; }
         index++;
-        typed=hint="";
+        typed="";
         wrongKey=null;
         caret=maxReached=0;
         posHadError=false;

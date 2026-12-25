@@ -17,6 +17,13 @@ if (!(Test-Path $package)) {
 }
 if ((Get-FileHash $package -Algorithm SHA256).Hash -ne $hash) { throw 'Unexpected Inno Setup package' }
 Expand-Archive -LiteralPath $package -DestinationPath $compiler -Force
+$languageEntries = Get-ChildItem -LiteralPath "$PSScriptRoot/Languages" -Filter '*.isl' -File |
+    Sort-Object Name | ForEach-Object {
+        if ($_.BaseName -notmatch '^[a-z]{2,8}(-[a-z0-9]{1,8})*$') { throw 'Invalid installer language file name' }
+        $identifier = $_.BaseName.Replace('-', '_')
+        'Name: "{0}"; MessagesFile: "compiler:Default.isl,Languages\{1}"' -f $identifier, $_.Name
+    }
+$languageEntries | Set-Content -LiteralPath "$root/dist/installer-languages.iss" -Encoding ascii
 & "$compiler/tools/ISCC.exe" /Q "/DReleaseVersion=$v" "$PSScriptRoot/KeySense.iss"
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
 $name = "KeySense-$v-Setup-win-x64.exe"

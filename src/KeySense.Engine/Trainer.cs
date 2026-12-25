@@ -1,3 +1,4 @@
+using static KeySense.Core.I18n;
 using KeySense.Core;
 
 namespace KeySense.Engine;
@@ -24,8 +25,11 @@ public sealed class Trainer : ITrainer
     public bool IsTest=>sandbox!=null;
     public bool NeedsStart=>sandbox?.NeedsStart??(stream?.Course!=null && level==null);
     public string NextKeys=>sandbox?.NextKeys??Coach.Next(stage);
-    public string Progress {get=>sandbox?.Progress??field;private set;}="";
-    public string Notice {get=>sandbox?.Notice??field;private set;}="";
+    List<LocalizedMessage> progress = [];
+    LocalizedMessage? notice;
+    public string Progress => sandbox?.Progress ?? (progress.Count == 0 ? "" :
+        T("course.requirements", string.Join(T("list.conditions"), progress)));
+    public string Notice => sandbox?.Notice ?? notice?.ToString() ?? "";
     public bool Saving {get=>sandbox?.Saving??field;private set;}
     public bool Unsaved {get=>sandbox?.Unsaved??field;private set;}
     bool started;
@@ -37,7 +41,7 @@ public sealed class Trainer : ITrainer
         this.random=random??new Random();
         stage=Math.Clamp(store.Stage,0,Coach.Last);
         history=store.History();
-        Notice=store.Warning??"";
+        notice=store.Warning;
         level=store.Course;
         endless=store.Endless;
         stream=NewStream(true);
@@ -70,12 +74,12 @@ public sealed class Trainer : ITrainer
             catch(Exception)
             {
                 Unsaved=true;
-                Notice="本地写入失败，记录已保留在内存中，请重试保存";
+                notice=new LocalizedMessage("save.io");
                 return;
             }
             pending.Dequeue();
             Unsaved=false;
-            if(store.Warning!=null) Notice=store.Warning;
+            if(store.Warning!=null) notice=store.Warning;
         }
     }
 
@@ -115,7 +119,7 @@ public sealed class Trainer : ITrainer
                 else
                 {
                     Saving=true;
-                    try { await (writing=Flush()); if(!Unsaved) Notice=store.Warning??"已保存"; }
+                    try { await (writing=Flush()); if(!Unsaved) notice=store.Warning??new LocalizedMessage("save.saved"); }
                     finally { Saving=false; }
                 }
             }
@@ -124,7 +128,7 @@ public sealed class Trainer : ITrainer
         if(action=="Export")
         {
             await ExportReport(7);
-            Notice="已导出最近 7 天报告和弱点摘要";
+            notice=new LocalizedMessage("report.exported");
             return;
         }
         Lesson? practice=null;
@@ -142,7 +146,7 @@ public sealed class Trainer : ITrainer
                 endless=!endless;
                 store.Endless=endless;
                 stream=NewStream(stream.Course!=null);
-                Notice=endless?"已切换为无限连续流":$"已切换为分段课程（每课 {store.Settings.LessonWords} 词）";
+                notice=endless?new LocalizedMessage("endless.enabled"):new LocalizedMessage("endless.disabled", store.Settings.LessonWords);
                 return;
             }
             if(stream.Course!=null && (action is "Advance" or "Back" || action.StartsWith("Start:")))
@@ -158,21 +162,21 @@ public sealed class Trainer : ITrainer
                 store.Course=chosen;
                 level=chosen;
                 stream=NewStream(true);
-                Notice=action=="Back"?"已回退一键，历史保留":"已开放至 "+char.ToUpperInvariant(chosen.Focus[0]);
+                notice=action=="Back"?new LocalizedMessage("course.backDone"):new LocalizedMessage("course.level", char.ToUpperInvariant(chosen.Focus[0]));
                 return;
             }
             if(NeedsStart && action is not ("连续" or "指法" or "英文" or "专项" or "渐进")) return;
             if(action=="End")
             {
                 await FinishStream();
-                if(!Unsaved && store.Warning==null) Notice="";
+                if(!Unsaved && store.Warning==null) notice=null;
                 return;
             }
             if(action=="Enter" && state.Result!=null) action="Next";
             if(action is not ("渐进" or "连续" or "英文" or "指法" or "专项" or "Next" or "Restart"))
             {
                 if(action=="Toggle") action=state.Paused?"Resume":"Pause";
-                if(action.Length==1 && store.Warning==null) Notice="";
+                if(action.Length==1 && store.Warning==null) notice=null;
                 if(stream.Send(action) is {} row)
                 {
                     Enqueue(row);
@@ -187,8 +191,8 @@ public sealed class Trainer : ITrainer
             {
                 store.Stage=stage+1;
                 stage++;
-                Progress="";
-                Notice="已解锁，新键将在下轮指法练习中加入";
+                progress = [];
+                notice=new LocalizedMessage("course.groupAdded");
             }
             return;
         }
@@ -210,13 +214,13 @@ public sealed class Trainer : ITrainer
                 if(Unsaved) return;
             }
             if(loaded!=null){ course=loaded; cursor=0; }
-            Progress="";
+            progress = [];
             if(practice!=null)
             {
                 returnMode??=state.Lesson.Mode;
                 session=new(practice,clock,store.Settings);
                 started=false;
-                Notice=store.Warning??"";
+                notice=store.Warning;
                 return;
             }
             var mode=action is "Next" or "Restart"?state.Lesson.Mode:action;
@@ -225,13 +229,13 @@ public sealed class Trainer : ITrainer
             if(mode=="专项" && action=="Next" && ++cursor>=course.Length)
             {
                 mode="指法";
-                Notice=store.Warning??"专项课程完成";
+                notice=store.Warning??new LocalizedMessage("import.done");
             }
             if(mode is "连续" or "渐进")
             {
                 started=false;
                 stream=NewStream(mode=="渐进");
-                Notice=store.Warning??"";
+                notice=store.Warning;
                 return;
             }
             session=action=="Restart"?new(state.Lesson with {Review=false},clock,store.Settings):
@@ -245,19 +249,19 @@ public sealed class Trainer : ITrainer
             return;
         }
         if(action=="Toggle") action=state.Paused?"Resume":"Pause";
-        if(action.Length==1 || action=="Skip") { started=true; Notice=""; }
+        if(action.Length==1 || action=="Skip") { started=true; notice=null; }
         session.Send(new(action));
         if(Read().Result is {} result) await Save(result);
     }
 
     public async Task<string> ExportReport(int days=7)
     {
-        if(sandbox!=null) return "测试模式不导出正式报告";
+        if(sandbox!=null) return T("report.test");
         Saving=true;
         try
         {
             await writing;
-            if(Unsaved) throw new InvalidOperationException("尚有未保存的训练记录，请先重试保存");
+            if(Unsaved) throw new InvalidOperationException(T("report.unsaved"));
             string md=await Task.Run(()=>store.ExportReport(days));
             return md;
         }
@@ -270,19 +274,19 @@ public sealed class Trainer : ITrainer
         try
         {
             bool eligible=result is {Interrupted:false,Mode:"指法"} && result.Stage==stage && stage<Coach.Last;
-            var reasons=eligible?Coach.UnlockReasons([result,..history],stage,store.Settings):[];
+            var reasons=eligible?Coach.UnlockMessages([result,..history],stage,store.Settings):[];
             bool unlock=eligible && reasons.Count==0;
             int next=unlock?stage+1:stage;
             await Task.Run(()=>store.Save(result,next));
             history.Insert(0,result);
             stage=next;
-            Progress=reasons.Count>0?"解锁条件 · "+string.Join("，",reasons):"";
-            Notice=store.Warning??(unlock?"已解锁下一组按键":"");
+            progress = reasons;
+            notice=store.Warning??(unlock?new LocalizedMessage("course.newGroup"):null);
             Unsaved=false;
         }
         catch(Exception)
         {
-            Unsaved=true; Notice="本轮未保存，请确认磁盘可写后重试";
+            Unsaved=true; notice=new LocalizedMessage("save.roundFailed");
         }
         finally { Saving=false; }
     }

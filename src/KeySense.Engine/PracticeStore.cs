@@ -15,7 +15,7 @@ internal sealed class PracticeStore(IStore source) : IStore
     public bool Endless {get;set;}=source.Endless;
     public Settings Settings=>source.Settings;
     public string Root=>source.Root;
-    public string? Warning=>null;
+    public LocalizedMessage? Warning=>null;
     public Lesson[] Import(string allowed)=>source.Import(allowed);
     public void Export(){}
     public string ExportReport(int days=7)=>"";

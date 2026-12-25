@@ -1,3 +1,4 @@
+using static KeySense.Core.I18n;
 using KeySense.Core;
 
 namespace KeySense.Engine;
@@ -100,13 +101,13 @@ public sealed class TypingAnalysis
     public static Lesson Practice(string focus,Random random)
     {
         if(focus.Length is <1 or >2 || !focus.All(Layout.Contains))
-            throw new ArgumentException("请选择一个键或键对",nameof(focus));
+            throw new ArgumentException(T("analysis.choose"),nameof(focus));
         var pool=ProgressiveCourse.CourseWords.Where(w=>w.Contains(focus)).ToArray();
         random.Shuffle(pool);
         // Rare transitions and punctuation may not occur in any dictionary word.
         var words=pool.Length==0?Enumerable.Repeat(focus,8):
             Enumerable.Range(0,12).Select(i=>pool[i%pool.Length]);
-        return new("专项",string.Join(' ',words),Focus:focus,Reason:"键位专项 · "+focus.ToUpperInvariant(),
+        return new("专项",string.Join(' ',words),Focus:focus,Reason:new LocalizedMessage("reason.target", focus.ToUpperInvariant()),
             MaterialId:"keyboard:"+focus);
     }
 }

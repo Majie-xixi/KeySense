@@ -1,3 +1,4 @@
+using static KeySense.Core.I18n;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
@@ -82,14 +83,14 @@ public sealed partial class GitHubUpdater : IUpdater
         bool draft = el.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True;
         bool prerelease = el.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True;
         if (draft || prerelease)
-            return new(false, currentVersion, null, "当前没有可用的正式版本");
+            return new(false, currentVersion, null, T("update.none"));
 
         string tag = el.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
         string notes = el.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "";
         notes = ChangelogFooter().Replace(notes, "").Trim();
         string htmlUrl = el.TryGetProperty("html_url", out var h) ? h.GetString() ?? "" : "";
         if (string.IsNullOrWhiteSpace(tag) || ParseVersion(tag) == null)
-            return new(false, currentVersion, null, "发布版本标签格式无法识别");
+            return new(false, currentVersion, null, T("update.tag"));
 
         ReleaseInfo? info = null;
         string? shaUrl = null;
@@ -108,7 +109,7 @@ public sealed partial class GitHubUpdater : IUpdater
                 if (name == $"KeySense-{NormalizeVersionText(tag)}-win-x64-layout2.zip")
                 {
                     if (!IsTrustedDownloadUrl(url))
-                        throw new InvalidDataException("更新包下载地址不受信任");
+                        throw new InvalidDataException(T("update.untrusted"));
                     assetName = name;
                     downloadUrl = url;
                     sizeBytes = size;
@@ -135,12 +136,12 @@ public sealed partial class GitHubUpdater : IUpdater
         }
 
         if (info == null || shaUrl == null)
-            return new(false, currentVersion, null, $"版本 {tag} 需要打开发布页下载安装程序。");
+            return new(false, currentVersion, null, T("update.requiresSetup", tag));
 
         bool hasUpdate = IsNewer(currentVersion, tag);
         return hasUpdate
-            ? new(true, currentVersion, info, $"发现新版本 {tag}（当前 v{NormalizeVersionText(currentVersion)}）")
-            : new(false, currentVersion, info, $"已是最新版本（v{NormalizeVersionText(currentVersion)}）");
+            ? new(true, currentVersion, info, T("update.found", tag, NormalizeVersionText(currentVersion)))
+            : new(false, currentVersion, info, T("update.current", NormalizeVersionText(currentVersion)));
     }
 
     public static string? ParseExpectedSha256(string content, string assetName)
@@ -167,7 +168,7 @@ public sealed partial class GitHubUpdater : IUpdater
         string fullRoot = Path.GetFullPath(extractRoot);
         if (!fullRoot.EndsWith(Path.DirectorySeparatorChar))
             fullRoot += Path.DirectorySeparatorChar;
-        if (Directory.Exists(extractRoot)) throw new IOException("解压目录已存在。");
+        if (Directory.Exists(extractRoot)) throw new IOException(T("update.exists"));
         Directory.CreateDirectory(extractRoot);
 
         using (var archive = ZipFile.OpenRead(zipPath))
@@ -182,15 +183,15 @@ public sealed partial class GitHubUpdater : IUpdater
                 if (entry.FullName.Contains(':') || Path.IsPathRooted(entry.FullName) ||
                     entry.FullName.Split('/', '\\').Any(p => p is "." or ".." || p.EndsWith('.') || p.EndsWith(' ')) ||
                     (remaining -= entry.Length) < 0)
-                    throw new InvalidDataException("更新包路径或大小无效。");
+                    throw new InvalidDataException(T("update.invalid"));
                 string destination = Path.GetFullPath(Path.Combine(extractRoot, entry.FullName));
                 if (!destination.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("更新包包含非法路径，已中止解压");
+                    throw new InvalidDataException(T("update.path"));
                 // Never import the portable ZIP's launcher or initial version pointer.
                 string name = entry.FullName.Replace('\\','/');
                 if (version != null && (name == "KeySense.exe" || name == "Updates/current.json")) continue;
                 if (version != null && !name.StartsWith($"Application/{version}/",StringComparison.Ordinal))
-                    throw new InvalidDataException("更新包包含分层程序目录以外的文件。");
+                    throw new InvalidDataException(T("update.outside"));
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 entry.ExtractToFile(destination, overwrite: false);
             }
@@ -239,38 +240,38 @@ public sealed partial class GitHubUpdater : IUpdater
                     var reset = DateTimeOffset.FromUnixTimeSeconds(epoch);
                     if (reset > nextCheck) nextCheck = reset;
                 }
-                string reason = limited ? "GitHub 暂时限流" : "更新请求被拒绝，请检查网络或代理";
+                string reason = limited ? T("update.limited") : T("update.denied");
                 return new(false, CurrentVersion, null,
-                    $"{reason}（HTTP {(int)response.StatusCode}）。{nextCheck.ToLocalTime():MM-dd HH:mm:ss} 后重试，或打开发布页。");
+                    T("update.later", reason, (int)response.StatusCode, $"{nextCheck.ToLocalTime():MM-dd HH:mm:ss}"));
             }
             if (response.StatusCode == HttpStatusCode.NotFound)
-                return new(false, CurrentVersion, null, "未找到可访问的正式版本，请打开发布页确认。");
+                return new(false, CurrentVersion, null, T("update.missing"));
             if (!response.IsSuccessStatusCode)
-                throw new InvalidOperationException($"检查更新失败（HTTP {(int)response.StatusCode}）");
+                throw new InvalidOperationException(T("update.failed", (int)response.StatusCode));
             string json = await response.Content.ReadAsStringAsync(cts.Token);
             return ParseRelease(json, CurrentVersion);
         }
         catch (HttpRequestException)
         {
-            throw new InvalidOperationException("无法连接到 GitHub，请检查网络或代理设置");
+            throw new InvalidOperationException(T("update.network"));
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new InvalidOperationException("检查更新超时，请稍后重试");
+            throw new InvalidOperationException(T("update.timeout"));
         }
     }
 
     public async Task<string> DownloadAndVerifyAsync(ReleaseInfo release, IProgress<double>? progress = null, CancellationToken ct = default)
     {
         if (!IsTrustedDownloadUrl(release.DownloadUrl))
-            throw new InvalidDataException("更新包下载地址不受信任");
+            throw new InvalidDataException(T("update.untrusted"));
         if (release.SizeBytes > MaxPackageBytes)
-            throw new InvalidDataException("更新包体积异常，已中止下载");
+            throw new InvalidDataException(T("update.size"));
 
         if (!Package.IsVersion(release.Version) || !IsNewer(CurrentVersion, release.Version) ||
             release.AssetName != $"KeySense-{release.Version}-win-x64-layout2.zip" ||
             string.IsNullOrWhiteSpace(release.Sha256Url))
-            throw new InvalidDataException("缺少匹配的版本包或 SHA-256 校验文件。");
+            throw new InvalidDataException(T("update.noHash"));
         string updates = Path.Combine(root, "Updates");
         Directory.CreateDirectory(updates);
         Package.CheckDirectory(updates);
@@ -283,11 +284,11 @@ public sealed partial class GitHubUpdater : IUpdater
             using (var response = await http.GetAsync(release.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct))
             {
                 if (!response.IsSuccessStatusCode)
-                    throw new InvalidOperationException($"下载更新失败（HTTP {(int)response.StatusCode}）");
+                    throw new InvalidOperationException(T("update.http", (int)response.StatusCode));
 
                 long totalBytes = response.Content.Headers.ContentLength ?? release.SizeBytes;
                 if (totalBytes > MaxPackageBytes)
-                    throw new InvalidDataException("更新包体积异常，已中止下载");
+                    throw new InvalidDataException(T("update.size"));
 
                 await using var input = await response.Content.ReadAsStreamAsync(ct);
                 await using var output = File.Create(zipPath);
@@ -298,7 +299,7 @@ public sealed partial class GitHubUpdater : IUpdater
                 {
                     readTotal += read;
                     if (readTotal > MaxPackageBytes)
-                        throw new InvalidDataException("更新包体积超出限制，已中止下载");
+                        throw new InvalidDataException(T("update.huge"));
                     await output.WriteAsync(buffer.AsMemory(0, read), ct);
                     if (totalBytes > 0)
                         progress?.Report(Math.Clamp(0.88 * readTotal / totalBytes, 0, 0.88));
@@ -307,23 +308,23 @@ public sealed partial class GitHubUpdater : IUpdater
 
             {
                 if (!IsTrustedDownloadUrl(release.Sha256Url))
-                    throw new InvalidDataException("校验文件地址不受信任");
+                    throw new InvalidDataException(T("update.untrustedHash"));
                 string checksumText = await http.GetStringAsync(release.Sha256Url, ct);
                 string? expected = ParseExpectedSha256(checksumText, release.AssetName);
                 if (string.IsNullOrEmpty(expected))
-                    throw new InvalidDataException("校验文件格式无效，已中止更新");
+                    throw new InvalidDataException(T("update.format"));
 
                 await using var fs = File.OpenRead(zipPath);
                 string actual = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct));
                 if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("安装包 SHA-256 校验失败，已中止更新");
+                    throw new InvalidDataException(T("update.mismatch"));
             }
 
             progress?.Report(0.95);
             string extracted = ExtractSafely(zipPath, Path.Combine(staging, "extracted"), release.Version);
             string appDir = Path.Combine(extracted, "Application", release.Version);
             if (!Directory.Exists(appDir))
-                throw new InvalidDataException("缺少分层程序目录。");
+                throw new InvalidDataException(T("update.noApp"));
             Package.Validate(appDir,release.Version);
             File.Delete(zipPath);
             progress?.Report(1.0);
@@ -347,7 +348,7 @@ public sealed partial class GitHubUpdater : IUpdater
             !IsNewer(CurrentVersion,version) ||
             !app.FullName.Equals(Path.GetFullPath(Path.Combine(root,"Updates","staging-"+id.ToString("N"),
                 "extracted","Application",version)),StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("更新目录或版本不正确。");
+            throw new InvalidDataException(T("update.folder"));
         return (stage,version,id);
     }
 
@@ -361,14 +362,14 @@ public sealed partial class GitHubUpdater : IUpdater
     {
         var (_,version,id) = LocateStage(stagingDir);
         if (!Path.GetFullPath(targetDir).Equals(Path.GetFullPath(root),StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("更新目标不正确。");
+            throw new InvalidDataException(T("update.target"));
         var launcher = Path.Combine(targetDir,"KeySense.exe");
         if (!File.Exists(launcher) || !File.Exists(Path.Combine(targetDir,"Updates","current.json")))
-            throw new InvalidDataException("请使用新版安装程序完成升级。");
+            throw new InvalidDataException(T("update.setup"));
         using var process = Process.Start(new ProcessStartInfo(launcher)
         {
             UseShellExecute = false, WorkingDirectory = targetDir,
             ArgumentList = { "--apply", currentPid.ToString(), version, id.ToString("N") }
-        }) ?? throw new IOException("无法启动更新程序。");
+        }) ?? throw new IOException(T("update.start"));
     }
 }

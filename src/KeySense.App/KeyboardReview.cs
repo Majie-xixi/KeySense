@@ -1,3 +1,4 @@
+using static KeySense.Core.I18n;
 using System.Windows;
 using System.Windows.Controls;
 using KeySense.Core;
@@ -37,7 +38,7 @@ public partial class MainWindow
         {
             reviewRound = round;
             reviewStats = round == null ? null : new TypingAnalysis(round);
-            reviewLayer = reviewStats is { Pairs.Count: 0, Total.Errors: > 0 } ? Layer.误触 : Layer.键对;
+            reviewLayer = reviewStats is { Pairs.Count: 0, Total.Errors: > 0 } ? Layer.Slips : Layer.Pairs;
             reviewSelection = "";
             reviewPracticeTarget = null;
             if (s.Live is { } live) UpdateWeakPracticeButton(live.LastSummary?.WeakTarget);
@@ -56,7 +57,7 @@ public partial class MainWindow
         if (reviewStats is not { Total.Attempts: > 0 } stats) return;
 
         reviewLayer = mode;
-        bool errors = mode == Layer.误触;
+        bool errors = mode == Layer.Slips;
         var ranked = errors ? stats.CommonConfusions() : stats.SlowPairs(reviewRound?.Settlement?.WeakTarget);
         var routes = ranked.Take(shortReview ? 1 : 3).ToArray();
         reviewSelection = routes.Contains(selection) ? selection : routes.FirstOrDefault() ?? "";
@@ -72,15 +73,15 @@ public partial class MainWindow
             button.ToolTip = tip;
             if (mode == target) button.Background = theme.AccentSoft;
         }
-        Tab(shortReview ? "键对 · ms" : "本轮键对", Layer.键对, "键帽为平均间隔，绿快红慢。箭头为词内连续首击正确的键对。");
-        Tab($"误触 {stats.Total.Errors}", Layer.误触, "键帽为首击错误率，箭头从目标键指向实际误按键。");
+        Tab(shortReview ? T("review.compact") : T("review.pairs"), Layer.Pairs, T("review.pairTip"));
+        Tab(T("review.errors", stats.Total.Errors), Layer.Slips, T("review.errorTip"));
         ReviewMeta.Visibility = Show(!shortReview);
         if (!shortReview)
         {
             string scope = reviewRound?.Mode is "渐进" or "连续"
-                ? (model.State.Live?.Endless == true ? "仅本组" : "仅本课")
-                : "仅本轮";
-            ReviewMeta.Text = $"{scope} · {stats.Total.Attempts} 击 · 均 {Ms(stats.Total.Mean)}";
+                ? (model.State.Live?.Endless == true ? T("review.group") : T("review.lesson"))
+                : T("review.round");
+            ReviewMeta.Text = T("review.summary", scope, stats.Total.Attempts, Ms(stats.Total.Mean));
         }
 
         Dictionary<char, Point> centers = [];
@@ -103,8 +104,8 @@ public partial class MainWindow
         foreach (var pair in routes)
         {
             bool active = pair == reviewSelection;
-            var detail = errors ? $"误按 {stats.Confusions[pair]} 次" :
-                $"{Ms(stats.Pairs[pair].Mean)}  ·  {stats.Pairs[pair].Samples} 次";
+            var detail = errors ? T("review.slips", stats.Confusions[pair]) :
+                T("review.count", Ms(stats.Pairs[pair].Mean), stats.Pairs[pair].Samples);
             var button = Choice(ReviewRoutes, $"{Route(pair)}    {detail}", active, () => Select(pair));
             button.Tag = pair;
             button.Margin = new(0, 2, 0, 2);
@@ -116,7 +117,7 @@ public partial class MainWindow
         if (routes.Length == 0)
             ReviewRoutes.Children.Add(new TextBlock
             {
-                Text = errors ? "键盘图内暂无误触" : "暂无有效键对",
+                Text = errors ? T("review.noErrors") : T("review.noPairs"),
                 HorizontalAlignment = HorizontalAlignment.Center, Foreground = theme.Secondary, Margin = new(0, 9, 0, 0)
             });
         foreach (var pair in routes.OrderBy(p => p == reviewSelection))

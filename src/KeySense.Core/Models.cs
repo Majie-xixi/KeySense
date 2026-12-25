@@ -7,7 +7,7 @@ public static class InteractionModels
 }
 
 public record Lesson(string Mode, string Text, bool Drill=false, bool Review=false,
-    string Focus="", int Stage=0, string Reason="", string MaterialId="", int[]? WordIds=null,
+    string Focus="", int Stage=0, LocalizedMessage? Reason=null, string MaterialId="", int[]? WordIds=null,
     bool TrailingSpace=false);
 public record Input(string Key);
 public record Settings(double Threshold=.95, int Samples=30, int IdleSeconds=5, int DailyMinutes=15,
@@ -84,7 +84,7 @@ public interface IStore
     bool Endless {get;set;}
     Settings Settings {get;}
     string Root {get;}
-    string? Warning {get;}
+    LocalizedMessage? Warning {get;}
     Lesson[] Import(string allowed);
     void Export();
     string ExportReport(int days=7);

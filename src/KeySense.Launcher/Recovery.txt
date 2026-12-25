@@ -1,0 +1,3 @@
+无法启动 KeySense，请使用安装程序覆盖修复。训练数据会保留。
+
+KeySense could not start. Run Setup again in the same folder to repair the installation. Your practice data will be kept.

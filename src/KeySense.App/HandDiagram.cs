@@ -1,3 +1,4 @@
+using static KeySense.Core.I18n;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -55,7 +56,7 @@ internal sealed class HandDiagram : StackPanel
     {
         Lit = finger;
         bool on = finger != Finger.None;
-        caption.Text = on ? Fingering.Name(finger) : RightHand ? "右手" : "左手";
+        caption.Text = on ? Fingering.Name(finger) : RightHand ? T("hand.right") : T("hand.left");
         caption.Foreground = on ? theme.Accent : theme.Secondary;
         outline.Fill = theme.SurfaceHover;
         outline.Stroke = joints.Stroke = theme.Muted;

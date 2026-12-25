@@ -1,3 +1,4 @@
+using static KeySense.Core.I18n;
 using System.Text;
 using System.Text.Json;
 using KeySense.Core;
@@ -10,7 +11,7 @@ namespace KeySense.Infrastructure;
 public sealed class Store : IStore
 {
     public string Root {get;}
-    public string? Warning {get;private set;}
+    public LocalizedMessage? Warning {get;private set;}
     public Settings Settings {get;private set;}=new();
     readonly string connection;
     readonly string logs;
@@ -30,7 +31,7 @@ public sealed class Store : IStore
         using var db=Open();
         var cmd=db.CreateCommand();
         cmd.CommandText="pragma user_version";
-        if((long)cmd.ExecuteScalar()!>1) throw new InvalidDataException("数据库版本较新，请升级 KeySense");
+        if((long)cmd.ExecuteScalar()!>1) throw new InvalidDataException(T("data.newer"));
         cmd.CommandText="""
             BEGIN;
             CREATE TABLE IF NOT EXISTS rounds(id TEXT PRIMARY KEY, payload TEXT NOT NULL);
@@ -57,7 +58,7 @@ public sealed class Store : IStore
         catch(JsonException)
         {
             diagnostic.LogWarning(new EventId(1,"InvalidSettings"),"Invalid settings");
-            Warning="配置无效，已采用默认参数";
+            Warning=new LocalizedMessage("config.default");
         }
     }
 
@@ -100,7 +101,7 @@ public sealed class Store : IStore
             }
             catch(Exception e) when(e is IOException or UnauthorizedAccessException)
             {
-                Warning="连续流偏好未保存，本次切换仍然生效";
+                Warning=new LocalizedMessage("endless.error");
             }
         }
     }
@@ -169,7 +170,7 @@ public sealed class Store : IStore
         catch(Exception e) when(e is IOException or UnauthorizedAccessException or SqliteException or JsonException)
         {
             diagnostic.LogWarning(new EventId(2,"TrainingLogWriteFailed"),"Log unavailable");
-            Warning="成绩已保存，日志写入失败。请检查目录后重新导出";
+            Warning=new LocalizedMessage("save.logs");
         }
     }
     static void Write(string path,string content)
@@ -217,24 +218,24 @@ public sealed class Store : IStore
             : rows.Where(r=>!r.Interrupted && r.Date>=now.AddDays(-days) && r.Date<=now).ToList();
         var recent=windowRows.Where(r=>r.InputModel==InteractionModels.CharBlock).ToList();
         int legacyCount=windowRows.Count-recent.Count;
-        string title=days<=1?"今天":$"最近 {days} 天";
+        string title=days<=1?T("time.today"):T("time.recent", days);
         string fileName=days<=1?"today.md":days==7?"weekly.md":"monthly.md";
-        var report=new StringBuilder($"# KeySense · {title}\n\n请区分训练与复测，结合样本量指出两个弱项，安排 10 分钟训练和换题复测。样本不足时说明原因，不推断实际使用的手指。\n");
-        if(legacyCount>0) report.AppendLine($"\n注：已排除 {legacyCount} 轮旧交互模型（word-edit）记录，避免新旧口径混算。");
-        if(recent.Count==0) report.AppendLine("\n所选时间范围内暂无新交互模型（char-block）的已完成训练记录。\n");
+        var report=new StringBuilder(T("report.intro", title));
+        if(legacyCount>0) report.AppendLine(T("report.legacy", legacyCount));
+        if(recent.Count==0) report.AppendLine(T("report.empty"));
         foreach(var mode in recent.GroupBy(r=>r.Mode))
         {
-            report.AppendLine($"\n## {mode.Key}\n\n日期 | 类型 | 首击正确 | WPM | 跳过 | 有效秒\n---|---|---|---|---|---");
-            foreach(var r in mode) report.AppendLine($"{r.Date:MM-dd HH:mm} | {(r.Review?"复测":"训练")} | {r.Correct}/{r.Total} | {r.Wpm:F1} | {r.Skips} | {r.ActiveMs/1000d:F1}");
-            report.AppendLine("\n### 按键统计\n\n按键 | 样本 | 首错 | 间隔中位数（毫秒） | 误按及次数\n---|---:|---:|---:|---");
+            report.AppendLine(T("report.header", ModeName(mode.Key)));
+            foreach(var r in mode) report.AppendLine($"{r.Date:MM-dd HH:mm} | {(r.Review ? T("history.review") : T("history.practice"))} | {r.Correct}/{r.Total} | {r.Wpm:F1} | {r.Skips} | {r.ActiveMs/1000d:F1}");
+            report.AppendLine(T("report.keys"));
             foreach(var k in Summary(mode).OrderByDescending(k=>k.Errors))
             {
-                string mistakes=string.Join("、",k.Mistakes.Select(m=>$"{Cell(m.Key)} × {m.Value}"));
+                string mistakes=string.Join(T("list.separator"),k.Mistakes.Select(m=>$"{Cell(m.Key)} × {m.Value}"));
                 report.AppendLine($"{Cell(k.Key)} | {k.Count} | {k.Errors} | {k.MedianMs?.ToString()??"—"} | {mistakes}");
             }
-            report.AppendLine("\n### 慢组合与易错组合\n\n以下次数合并统计失误和超过 450 毫秒的停顿，不能当作错误率。\n");
+            report.AppendLine(T("report.pairs"));
             var pairs=Pairs(mode);
-            if(pairs.Count==0) report.AppendLine("暂无记录");
+            if(pairs.Count==0) report.AppendLine(T("report.none"));
             foreach(var p in pairs) report.AppendLine($"- {Cell(p.Key)} × {p.Value}");
         }
         string content=report.ToString();
@@ -255,32 +256,30 @@ public sealed class Store : IStore
         var missing=required.Where(f=>!File.Exists(Path.Combine(aiDir,f))).ToArray();
         if(missing.Length>0)
             throw new InvalidDataException(
-                $"缺少专项课程文件：{string.Join("、",missing)}\n\n" +
-                $"请将 training_plan.json 和 exercises.json 放入目录：\n{aiDir}\n\n" +
-                "要求：UTF-8 编码 JSON，单个文件不超过 250 KB。");
-        T Load<T>(string name) where T:class
+                T("import.missing", string.Join(T("list.separator"), missing), aiDir));
+        TDocument Load<TDocument>(string name) where TDocument:class
         {
             var file=new FileInfo(Path.Combine(aiDir,name+".json"));
             if(file.Length>256000)
-                throw new InvalidDataException($"专项课程文件过大：{file.Name}（{file.Length / 1024} KB，上限 250 KB）\n\n目录：{aiDir}");
+                throw new InvalidDataException(T("import.size", file.Name, file.Length / 1024, aiDir));
             try
             {
-                return JsonSerializer.Deserialize<T>(File.ReadAllText(file.FullName),json)
-                    ??throw new InvalidDataException($"专项课程文件内容为空：{file.Name}\n\n目录：{aiDir}");
+                return JsonSerializer.Deserialize<TDocument>(File.ReadAllText(file.FullName),json)
+                    ??throw new InvalidDataException(T("import.empty", file.Name, aiDir));
             }
             catch(JsonException)
             {
-                throw new InvalidDataException($"专项课程文件 JSON 格式无效：{file.Name}\n\n目录：{aiDir}");
+                throw new InvalidDataException(T("import.json", file.Name, aiDir));
             }
         }
         var plan=Load<Plan>("training_plan");
         var bank=Load<Bank>("exercises");
-        if(plan.Mode is not ("drill" or "english")) throw new InvalidDataException("不支持的专项模式");
+        if(plan.Mode is not ("drill" or "english")) throw new InvalidDataException(T("import.mode"));
         bool english=plan.Mode=="english";
         if(plan.Version!=1 || bank.Version!=1 || string.IsNullOrWhiteSpace(plan.PlanId) || plan.PlanId!=bank.PlanId ||
             plan.ExerciseIds is not {Length:>=2 and <=100} || plan.Targets is not {Length:>0 and <=20} ||
             plan.Targets.Any(string.IsNullOrWhiteSpace) || bank.Exercises==null || bank.Exercises.Any(x=>x==null))
-            throw new InvalidDataException("计划版本、编号或目标不匹配");
+            throw new InvalidDataException(T("import.plan"));
         var items=bank.Exercises.ToDictionary(e=>e.Id);
         var lessons=new List<Lesson>();
         foreach(var id in plan.ExerciseIds)
@@ -288,15 +287,15 @@ public sealed class Store : IStore
             if(!items.TryGetValue(id,out var item) || string.IsNullOrWhiteSpace(item.Text) || item.Text.Length>140 ||
                 item.Text.Any(c=>english ? c is <' ' or >'~' : !allowed.Contains(c) && c!=' ') ||
                 item.Text.Split(' ').Any(w=>w.Length>32))
-                throw new InvalidDataException("题目缺失、过长或含未开放字符");
+                throw new InvalidDataException(T("import.exercise"));
             var text=string.Join(" ",item.Text.Split(' ',StringSplitOptions.RemoveEmptyEntries));
-            if(lessons.Any(l=>l.Text==text)) throw new InvalidDataException("重复题目");
-            lessons.Add(new("专项",text,false,item.Review,Reason:"本地导入课程",MaterialId:id));
+            if(lessons.Any(l=>l.Text==text)) throw new InvalidDataException(T("import.duplicate"));
+            lessons.Add(new("专项",text,false,item.Review,Reason:new LocalizedMessage("reason.local"),MaterialId:id));
         }
         foreach(bool review in new[]{true,false})
             if(plan.Targets.Any(t=>!lessons.Any(l=>l.Review==review && l.Text.Contains(t,
                 english?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal))))
-                throw new InvalidDataException("训练或复测未覆盖目标组合");
+                throw new InvalidDataException(T("import.targets"));
         return lessons.ToArray();
     }
 }

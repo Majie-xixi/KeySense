@@ -32,7 +32,11 @@
     <text x="247" y="38" fill="#a7590b" font-weight="700">渐进训练</text>
     <text x="358" y="38">全键训练</text><text x="462" y="38">标准指法</text>
     <text x="566" y="38">英文逐轮</text><text x="670" y="38">导入专项</text>
-    <text x="862" y="38">测试模式</text><text x="959" y="38">记录 / 分析</text>
+    <text x="776" y="38">测试模式</text><text x="860" y="38">记录 / 分析</text>
+    <text x="960" y="38">深色</text>
+    <rect x="1009" y="15" width="96" height="34" rx="8" fill="#ebe4d8" stroke="#d9cfbe"/>
+    <text x="1019" y="38" font-size="15" fill="#28231e">简体中文</text>
+    <path d="M1085 30l5 5 5-5" stroke="#625c53" stroke-linecap="round" stroke-width="1.6" fill="none"/>
     <path d="M1 64h1118" stroke="#dfd7c8"/>
   </g>
 

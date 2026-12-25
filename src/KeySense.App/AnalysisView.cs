@@ -1,3 +1,4 @@
+using static KeySense.Core.I18n;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -9,7 +10,7 @@ namespace KeySense.App;
 
 public partial class MainWindow
 {
-    enum Layer { 速度, 错误, 键对, 误触, 手指负荷, 历史对比 }
+    enum Layer { Speed, Errors, Pairs, Slips, Load, Compare }
     Layer layer;
     int days=7;
     string selectedKeys="";
@@ -31,7 +32,7 @@ public partial class MainWindow
         if(analysis) LoadAnalysis();
     }
 
-    void LoadAnalysis()
+    void LoadAnalysis(bool preserveView = false)
     {
         if(days==0)
         {
@@ -39,8 +40,8 @@ public partial class MainWindow
             currentStats=valid.Length>0?new(valid[0]):new([],DateTime.MinValue,DateTime.MinValue);
             previousStats=valid.Length>1?new(valid[1]):new([],DateTime.MinValue,DateTime.MinValue);
             Totals.Text=valid.Length==0
-                ?"暂无已保存的单课击键记录"
-                :$"上一课（{valid[0].Date:MM/dd HH:mm}）   ·   {currentStats.Total.Attempts:N0} 次首击   ·   准确率 {Rate(currentStats.Total.Accuracy)}   ·   均 {Ms(currentStats.Total.Mean)}";
+                ?T("analysis.noLast")
+                :T("analysis.last", $"{valid[0].Date:MM/dd HH:mm}", $"{currentStats.Total.Attempts:N0}", Rate(currentStats.Total.Accuracy), Ms(currentStats.Total.Mean));
         }
         else
         {
@@ -48,10 +49,14 @@ public partial class MainWindow
             var start=end.AddDays(-days);
             currentStats=new(Trainer.History,start,end);
             previousStats=new(Trainer.History,start.AddDays(-days),start);
-            Totals.Text=$"{start:MM/dd} – {end.AddDays(-1):MM/dd}   ·   {currentStats.Total.Attempts:N0} 次首击   ·   准确率 {Rate(currentStats.Total.Accuracy)}   ·   均 {Ms(currentStats.Total.Mean)}";
+            Totals.Text=T("analysis.dates", $"{start:MM/dd}", $"{end.AddDays(-1):MM/dd}", $"{currentStats.Total.Attempts:N0}", Rate(currentStats.Total.Accuracy), Ms(currentStats.Total.Mean));
         }
-        AnalysisPage.ScrollToTop();
+        if (!preserveView) AnalysisPage.ScrollToTop();
+        var selection = selectedKeys;
         DrawAnalysis();
+        if (preserveView && (selection.Length == 1 ||
+            Routes.Children.OfType<Button>().Any(b => Equals(b.Tag, selection))))
+            SelectKeys(selection);
     }
 
     Button Choice(Panel panel,string name,bool active,Action click)
@@ -77,21 +82,21 @@ public partial class MainWindow
         }
         switch (layer)
         {
-            case Layer.速度:
-                AddSwatch(theme.Correct, "较快");
-                AddSwatch(theme.Error, "较慢");
+            case Layer.Speed:
+                AddSwatch(theme.Correct, T("legend.fast"));
+                AddSwatch(theme.Error, T("legend.slow"));
                 break;
-            case Layer.错误:
-            case Layer.误触:
-                AddSwatch(theme.Correct, "稳定");
-                AddSwatch(theme.Error, "易错");
+            case Layer.Errors:
+            case Layer.Slips:
+                AddSwatch(theme.Correct, T("legend.stable"));
+                AddSwatch(theme.Error, T("legend.error"));
                 break;
-            case Layer.历史对比:
-                AddSwatch(theme.Correct, "加快");
-                AddSwatch(theme.Error, "变慢");
+            case Layer.Compare:
+                AddSwatch(theme.Correct, T("legend.faster"));
+                AddSwatch(theme.Error, T("legend.slower"));
                 break;
-            case Layer.键对:
-                AddSwatch(theme.Accent, "选中路线");
+            case Layer.Pairs:
+                AddSwatch(theme.Accent, T("legend.selected"));
                 break;
         }
     }
@@ -102,38 +107,38 @@ public partial class MainWindow
         Layers.Children.Clear();
         Routes.Children.Clear();
         foreach(int n in new[]{0,1,7,30})
-            Choice(Periods,n==0?"上一课":n==1?"今天":$"近 {n} 天",days==n,()=>{days=n;LoadAnalysis();});
+            Choice(Periods,n==0?T("period.lesson"):n==1?T("time.today"):T("time.range", n),days==n,()=>{days=n;LoadAnalysis();});
         foreach(var mode in Enum.GetValues<Layer>())
-            Choice(Layers,mode.ToString(),layer==mode,()=>{layer=mode;DrawAnalysis();});
+            Choice(Layers,T("layer." + mode),layer==mode,()=>{layer=mode;DrawAnalysis();});
 
         var a=currentStats;
-        bool legacy=layer==Layer.键对 && a.Pairs.Count==0;
+        bool legacy=layer==Layer.Pairs && a.Pairs.Count==0;
         var top=layer switch
         {
-            Layer.误触=>a.CommonConfusions(),
-            Layer.键对 when legacy=>a.Difficult.OrderByDescending(p=>p.Value).Select(p=>p.Key),
-            Layer.键对=>a.SlowPairs(),
+            Layer.Slips=>a.CommonConfusions(),
+            Layer.Pairs when legacy=>a.Difficult.OrderByDescending(p=>p.Value).Select(p=>p.Key),
+            Layer.Pairs=>a.SlowPairs(),
             _=>Enumerable.Empty<string>()
         };
         var paths=top.Take(5).ToArray();
         Legend.Text=layer switch
         {
-            Layer.速度=>"平均击键间隔   ·   绿快，红慢（相对个人均值）   ·   圆点越大，首击次数越多",
-            Layer.错误=>"首击错误率   ·   绿色为全对，红色越深错误率越高   ·   灰色为暂无样本",
-            Layer.误触=>"目标键 → 实际误按键   ·   显示最常见的 5 组误触，点击路线查看详情",
-            Layer.键对 when legacy=>"旧记录仅统计出错或间隔超过 450 ms 的键对。完成新版练习后可查看平均耗时。",
-            Layer.键对=>"词内连续首击正确的平均间隔   ·   优先显示至少 3 个样本的慢键对，点击路线查看详情",
-            Layer.手指负荷=>"颜色区分标准指法分区   ·   键上显示首击次数，选择键位查看对应手指的预计负荷",
+            Layer.Speed=>T("legend.speed"),
+            Layer.Errors=>T("legend.errors"),
+            Layer.Slips=>T("legend.slips"),
+            Layer.Pairs when legacy=>T("legend.legacy"),
+            Layer.Pairs=>T("legend.pairs"),
+            Layer.Load=>T("legend.fingers"),
             _=>days==0
-                ?"与前一次练习比较平均间隔   ·   绿色为加快，红色为变慢，灰色为缺少可比样本"
-                :$"与此前 {days} 天比较平均间隔   ·   绿色为加快，红色为变慢，灰色为缺少可比样本"
+                ?T("legend.previous")
+                :T("legend.days", days)
         };
-        if(a.Total.Attempts==0) Legend.Text="这段时间暂无已保存的击键记录。可以切换时间范围，或选键开始练习。";
-        else if(paths.Length==0 && layer==Layer.误触) Legend.Text="这段时间没有键盘图内的误触记录。";
+        if(a.Total.Attempts==0) Legend.Text=T("analysis.noData");
+        else if(paths.Length==0 && layer==Layer.Slips) Legend.Text=T("analysis.noSlips");
         selectedKeys=paths.FirstOrDefault()??a.Keys.OrderByDescending(p=>p.Value.Attempts).First().Key.ToString();
         foreach(var pair in paths)
         {
-            var label=layer==Layer.误触?$"{a.Confusions[pair]} 次":legacy?$"{a.Difficult[pair]} 次":Ms(a.Pairs[pair].Mean);
+            var label=layer==Layer.Slips?T("analysis.count", a.Confusions[pair]):legacy?T("analysis.count", a.Difficult[pair]):Ms(a.Pairs[pair].Mean);
             Choice(Routes,$"{Route(pair)}  {label}",pair==selectedKeys,()=>SelectKeys(pair)).Tag=pair;
         }
         DrawLegendSwatches();
@@ -163,19 +168,19 @@ public partial class MainWindow
         {
             char c=rows[row][col];
             var m=a.Keys[c];
-            double? delta=mode==Layer.历史对比?m.Mean-previousStats.Keys[c].Mean:null;
+            double? delta=mode==Layer.Compare?m.Mean-previousStats.Keys[c].Mean:null;
             var tone=mode switch
             {
-                Layer.错误 or Layer.误触=>(1-m.Accuracy)*5,
-                Layer.历史对比=>delta/100,
+                Layer.Errors or Layer.Slips=>(1-m.Accuracy)*5,
+                Layer.Compare=>delta/100,
                 _=>m.Mean/a.Total.Mean-1
             };
             var tint=tone>0?theme.Error:theme.Correct;
-            if(mode==Layer.手指负荷)
+            if(mode==Layer.Load)
                 tint=new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[fingers.IndexOf(AssignedFinger(c))]));
             var face=new Grid {Width=width,Height=height};
             face.Children.Add(new Border {CornerRadius=new(compact?6:9),Background=tint,
-                Opacity=mode==Layer.手指负荷?.33:tone.HasValue?.10+.34*Math.Min(1,Math.Abs(tone.Value)):0});
+                Opacity=mode==Layer.Load?.33:tone.HasValue?.10+.34*Math.Min(1,Math.Abs(tone.Value)):0});
             if(!singleLine && m.Attempts>0)
             {
                 double size=(compact?10:15)*Math.Sqrt(m.Attempts/(double)max);
@@ -191,11 +196,11 @@ public partial class MainWindow
             });
             string value=mode switch
             {
-                Layer.手指负荷=>m.Attempts.ToString("N0"),
-                Layer.误触 when singleLine=>(1-m.Accuracy)?.ToString("0%")??"—",
-                Layer.错误 or Layer.误触=>Rate(1-m.Accuracy),
-                Layer.历史对比=>delta.HasValue?$"{delta:+0;-0;0} ms":"—",
-                Layer.键对 when singleLine=>m.Mean?.ToString("0")??"—",
+                Layer.Load=>m.Attempts.ToString("N0"),
+                Layer.Slips when singleLine=>(1-m.Accuracy)?.ToString("0%")??"—",
+                Layer.Errors or Layer.Slips=>Rate(1-m.Accuracy),
+                Layer.Compare=>delta.HasValue?$"{delta:+0;-0;0} ms":"—",
+                Layer.Pairs when singleLine=>m.Mean?.ToString("0")??"—",
                 _=>Ms(m.Mean)
             };
             if(!compact || m.Attempts>0)
@@ -206,7 +211,7 @@ public partial class MainWindow
                     Margin=singleLine?new(0,0,3,0):new(0,0,0,compact?2:8)
                 });
             var origin=new Point(col*stepX+row*stagger+inset,row*stepY+inset);
-            yield return (c,face,origin,$"{AssignedFinger(c)}   ·   {m.Attempts} 次   ·   首击 {Rate(m.Accuracy)}   ·   平均 {Ms(m.Mean)}");
+            yield return (c,face,origin,T("analysis.key", AssignedFinger(c), m.Attempts, Rate(m.Accuracy), Ms(m.Mean)));
         }
     }
 
@@ -252,26 +257,26 @@ public partial class MainWindow
         SelectionTitle.Text=Route(keys);
         if(keys.Length==2)
         {
-            if(layer==Layer.误触)
+            if(layer==Layer.Slips)
             {
-                SelectionStats.Text=$"目标 {char.ToUpperInvariant(c)}，误按 {char.ToUpperInvariant(keys[1])} 共 {a.Confusions[keys]} 次，目标键首击共 {m.Attempts} 次";
-                SelectionNote.Text="专项练习将加强目标键，避免重复错误的按键顺序。";
+                SelectionStats.Text=T("selection.slip", char.ToUpperInvariant(c), char.ToUpperInvariant(keys[1]), a.Confusions[keys], m.Attempts);
+                SelectionNote.Text=T("selection.slipNote");
             }
             else
             {
                 var t=a.Pairs.GetValueOrDefault(keys);
-                SelectionStats.Text=t==null?"旧记录没有计时样本":$"平均 {Ms(t.Mean)}    ·    {t.Samples} 个有效样本    ·    前期 {Ms(previousStats.Pairs.GetValueOrDefault(keys)?.Mean)}";
-                SelectionNote.Text=$"出错或超过 450 ms 共 {a.Difficult.GetValueOrDefault(keys)} 次。词库无匹配时直接练习键对。";
+                SelectionStats.Text=t==null?T("selection.noTiming"):T("selection.pair", Ms(t.Mean), t.Samples, Ms(previousStats.Pairs.GetValueOrDefault(keys)?.Mean));
+                SelectionNote.Text=T("selection.pairNote", a.Difficult.GetValueOrDefault(keys));
             }
             return;
         }
         SelectionTitle.Text+=$"    {AssignedFinger(c)}";
-        SelectionStats.Text=$"首击 {m.Attempts} 次    ·    错误 {m.Errors} 次    ·    准确率 {Rate(m.Accuracy)}    ·    平均 {Ms(m.Mean)}（{m.Samples} 次）";
+        SelectionStats.Text=T("selection.key", m.Attempts, m.Errors, Rate(m.Accuracy), Ms(m.Mean), m.Samples);
         var group=a.Combine(TypingAnalysis.Layout.Where(k=>AssignedFinger(k)==AssignedFinger(c)));
         var prior=previousStats.Keys[c];
-        SelectionNote.Text=layer==Layer.手指负荷
-            ?$"该指负责 {group.Attempts} 次，占比 {Rate(a.Total.Attempts==0?null:group.Attempts/(double)a.Total.Attempts)}，准确率 {Rate(group.Accuracy)}"
-            :$"{(days==0?"前一次练习":$"此前 {days} 天")}    ·    首击 {prior.Attempts} 次    ·    准确率 {Rate(prior.Accuracy)}    ·    平均 {Ms(prior.Mean)}";
+        SelectionNote.Text=layer==Layer.Load
+            ?T("selection.finger", group.Attempts, Rate(a.Total.Attempts==0?null:group.Attempts/(double)a.Total.Attempts), Rate(group.Accuracy))
+            :T("selection.previous", days == 0 ? T("time.previous") : T("time.earlier", days), prior.Attempts, Rate(prior.Accuracy), Ms(prior.Mean));
     }
 
     void DrawRoute(Canvas map,Dictionary<char,Point> centers,string pair,bool active,Action<string> select,double scale=1)

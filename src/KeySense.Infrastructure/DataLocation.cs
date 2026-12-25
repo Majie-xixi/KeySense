@@ -1,3 +1,4 @@
+using static KeySense.Core.I18n;
 using Microsoft.Data.Sqlite;
 
 namespace KeySense.Infrastructure;
@@ -35,10 +36,10 @@ public static class DataLocation
         catch (FileNotFoundException) { return fallback; }
         catch (DirectoryNotFoundException) { return fallback; }
         if (!Path.IsPathFullyQualified(raw))
-            throw new IOException("数据目录配置无效。");
+            throw new IOException(T("data.invalid"));
         string full = Path.GetFullPath(raw);
         if (IsInsideGitRepo(full) || !HasExistingDatabase(full))
-            throw new IOException("无法访问已配置的训练库，或该目录位于 Git 仓库内。");
+            throw new IOException(T("data.unavailable"));
         return full;
     }
 
@@ -48,7 +49,7 @@ public static class DataLocation
         var target = Path.Combine(app, "Data");
         var current = ResolveRoot(defaultRoot, pointerFile);
         if (!File.Exists(Path.Combine(app, "KeySense.install.ini"))) return current;
-        if (IsInsideGitRepo(app)) throw new IOException("安装目录不能在 Git 仓库内。");
+        if (IsInsideGitRepo(app)) throw new IOException(T("data.installGit"));
         var marker = Path.Combine(app, "KeySense.data-ready");
         if (File.Exists(marker) && File.Exists(pointerFile ?? DefaultPointerFile)) return current;
         if (HasExistingDatabase(target))
@@ -60,7 +61,7 @@ public static class DataLocation
         else
         {
             if (Overlaps(app, current) || Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any())
-                throw new IOException("安装目录与训练库重叠或 Data 目录已有文件，已停止迁移。");
+                throw new IOException(T("data.overlap"));
             if (Directory.Exists(target)) Directory.Delete(target, false);
             var staging = Path.Combine(app, ".data-" + Guid.NewGuid().ToString("N"));
             if (OperatingSystem.IsWindows())
@@ -102,22 +103,22 @@ public static class DataLocation
     public static void ValidateTarget(string currentRoot, string newRoot, string? appDir = null)
     {
         if (string.IsNullOrWhiteSpace(newRoot) || !Path.IsPathRooted(newRoot))
-            throw new InvalidDataException("请选择有效的本地绝对路径");
+            throw new InvalidDataException(T("data.pathInvalid"));
 
         string fullNew = NormalizeDir(newRoot);
         string fullCurrent = NormalizeDir(currentRoot);
 
         if (fullNew.Equals(fullCurrent, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("已是当前数据目录");
+            throw new InvalidDataException(T("data.same"));
 
         if (Overlaps(fullNew, fullCurrent))
-            throw new InvalidDataException("新目录不能与当前数据目录互相嵌套");
+            throw new InvalidDataException(T("data.nested"));
 
         if (IsInsideGitRepo(fullNew))
-            throw new InvalidDataException("为保护隐私，数据目录不能放在 Git 代码仓库内部，请选择仓库以外的目录");
+            throw new InvalidDataException(T("data.git"));
 
         if (!string.IsNullOrWhiteSpace(appDir) && Overlaps(fullNew, appDir) && !ReservedDataDir(fullNew, appDir))
-            throw new InvalidDataException("数据目录不能位于程序安装目录内，请另选独立文件夹");
+            throw new InvalidDataException(T("data.inside"));
 
         Directory.CreateDirectory(fullNew);
         string probe = Path.Combine(fullNew, $".keysense-write-test-{Guid.NewGuid():N}");
@@ -180,7 +181,7 @@ public static class DataLocation
         var dstRoot = Path.GetFullPath(path);
         if (!HasExistingDatabase(dstRoot) || IsInsideGitRepo(dstRoot) ||
             (appDir != null && Overlaps(dstRoot, appDir) && !ReservedDataDir(dstRoot, appDir)))
-            throw new IOException("请在安装目录和 Git 仓库之外选择已有的 KeySense 数据目录。");
+            throw new IOException(T("data.chooseExisting"));
         using (var check = new SqliteConnection(new SqliteConnectionStringBuilder {
             DataSource = Path.Combine(dstRoot, "Database", "keysense.db"),
             Pooling = false, Mode = SqliteOpenMode.ReadWrite }.ToString()))

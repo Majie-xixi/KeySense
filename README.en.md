@@ -6,7 +6,7 @@ Learn to touch type in English, offline. Start with six letters, practice real w
 
 [Download for Windows x64](https://github.com/Majie-xixi/KeySense/releases/latest)　·　[Quick start](#start)　·　[Changelog (Chinese)](CHANGELOG.md)　·　[Installation details (Chinese)](docs/安装与更新.md)
 
-> **Version and language**　This guide covers v0.13.0 on `main`. Check the release number before downloading. The hand diagrams require v0.13.0 or later. The app displays Simplified Chinese, so this guide includes the labels you’ll see on screen. Finger assignments follow the US QWERTY layout.
+> **Version and language**　This guide covers v0.14.0. Hand diagrams require v0.13.0 or later. The English interface requires v0.14.0 or later. Check the release number before downloading.
 
 ![Progressive practice with five words complete. The L key and right ring finger light up for the first letter of lie.](docs/images/progressive.svg)
 
@@ -29,24 +29,26 @@ Use 64-bit Windows with .NET Framework 4.8 for the launcher. The trainer include
 | Install KeySense | Open [Releases](https://github.com/Majie-xixi/KeySense/releases/latest), run `KeySense-<version>-Setup-win-x64.exe`, then launch KeySense from the Start menu. |
 | Use the portable build | Extract the entire `KeySense-<version>-win-x64-layout2.zip` to an empty, writable folder. Run `KeySense.exe` at the top level. |
 | Upgrade from v0.7–v0.11 | [Back up your data](#data), close KeySense and run Setup once in the original installation folder. Keep `Data` and any custom data folder. Never extract the ZIP over the old installation. |
-| Update from v0.12 or later | Select **记录 / 分析 → 训练记录 → 检查更新** (Records and analysis → Training history → Check for updates). Use Setup for launcher upgrades. |
+| Update from v0.12 or later | Select **History → Check for updates** (v0.12–v0.13 shows **记录 / 分析 → 训练记录 → 检查更新**). Use Setup for launcher upgrades. |
 
 <a id="start"></a>
 
 ## First lesson
 
+**Choose your language.** Select **English** or **简体中文** at the top right. The change is immediate, keeps your current lesson and is remembered next time. Both interfaces use English practice material and US QWERTY fingering.
+
 1. **Find the home row.** Switch to English input and turn off Caps Lock. Rest your index fingers on the raised marks on F and J. Place your other fingers on `A S D` and `K L ;`, with your thumbs over the space bar.
-2. **Choose a starting point.** Select **从六键开始** (Start with six keys) to practice words like `line` and `rain` using `E N I A R L`. You can also pick a later stage or select **先练全键** (Start with all letters).
+2. **Choose a starting point.** Select **Start with six keys** to practice words like `line` and `rain` using `E N I A R L`. You can also pick a later stage or select **All keys**.
 3. **Type at the cursor.** Press Space for every middle dot `·`, even at a line break. If you miss a key, the cursor stays put. Type the correct character to continue.
 4. **Review or keep going.** Lessons default to 25 words. If there’s no dot after the last word, its final letter finishes the lesson. Pause to inspect the keyboard analysis, or type the first character of the next lesson.
 
-To try the controls, select **测试模式** (Test mode). Practice stays in memory and leaves your history, daily goal and unlocks unchanged. Select **退出测试** to return to your previous session.
+To try the controls, select **Test mode**. Practice stays in memory and leaves your history, daily goal and unlocks unchanged. Select **Exit test** to return to your previous session.
 
 <a id="fingers"></a>
 
 ## Finger guide
 
-The **focus key** (重点键) at the top is the letter you practice most in the lesson. The hands and text below the lesson follow the **current character**. Here’s how to type `lie·` in Figure 1.
+The **focus key** at the top is the letter you practice most in the lesson. The hands and text below the lesson follow the **current character**. Here’s how to type `lie·` in Figure 1.
 
 | Character | Key | Suggested finger |
 | :---: | :---: | --- |
@@ -57,7 +59,7 @@ The **focus key** (重点键) at the top is the letter you practice most in the 
 
 - **Capitals and symbols.** Hold Shift with the little finger of the opposite hand. For uppercase `L`, hold left Shift with your left little finger and press L with your right ring finger. Follow the text for keys outside the diagram, such as the number row.
 - **Mistakes.** The hand still points to the intended key. KeySense recommends a finger based on the character. It cannot tell which finger you actually used.
-- **Visibility.** In progressive and all-letter practice, **隐藏键盘** hides the keyboard while keeping the text hint. Select **显示键盘** to bring the hands back. Pausing clears the highlight. The lesson review takes the place of the hands at the end.
+- **Visibility.** In progressive and all-letter practice, **Hide keyboard** hides the keyboard while keeping the text hint. Select **Show keyboard** to bring the hands back. Pausing clears the highlight. The lesson review takes the place of the hands at the end.
 
 <a id="modes"></a>
 
@@ -65,13 +67,13 @@ The **focus key** (重点键) at the top is the letter you practice most in the 
 
 | Mode | Best for | Continue with |
 | --- | --- | --- |
-| 渐进训练 · Progressive | Build up from six letters, one new key at a time | Automatic next lesson |
-| 全键训练 · All letters | Practice all 26 letters from the outset | Automatic next lesson |
-| 标准指法 · Finger drills | Start on F and J, work in groups of six keystrokes and retest | Space between groups, Enter after a round |
-| 英文逐轮 · Word rounds | Practice English words and retest with fresh words | Enter after a round |
-| 导入专项 · Custom drills | Load [local exercises](#settings) for a key, a pair or a sentence | Enter after a round |
+| Progressive | Build up from six letters, one new key at a time | Automatic next lesson |
+| All keys | Practice all 26 letters from the outset | Automatic next lesson |
+| Fingering | Start on F and J, work in groups of six keystrokes and retest | Space between groups, Enter after a round |
+| Words | Practice English words and retest with fresh words | Enter after a round |
+| Import | Load [local exercises](#settings) for a key, a pair or a sentence | Enter after a round |
 
-Progressive and all-letter practice default to **15 lessons a day**. Complete at least 80% of the words for a lesson to count. With 25 words, you can skip up to five. For timed practice, press Esc and enable **无限流** (Endless). Press Space after each group of ten words. Scores and streaks carry over. The default goal is 15 minutes a day, tracked separately from lessons.
+Progressive and all-letter practice default to **15 lessons a day**. Complete at least 80% of the words for a lesson to count. With 25 words, you can skip up to five. For timed practice, press Esc and enable **Endless**. Press Space after each group of ten words. Scores and streaks carry over. The default goal is 15 minutes a day, tracked separately from lessons.
 
 <details>
 <summary>Unlocks, reviews and proficiency</summary>
@@ -118,12 +120,12 @@ Keycaps show average intervals in milliseconds. Green is faster than the round a
 
 | Example | Meaning | What to practice |
 | --- | --- | --- |
-| 键对 · `A → I`, 350 ms, 5 samples | Five consecutive A and I pairs within words, both correct on the first try | The transition in `rail` or `rain` |
-| 误触 · `E → R`, 3 errors | The target was E, but the first attempt was R three times | The target E |
+| Pairs · `A → I`, 350 ms, 5 samples | Five consecutive A and I pairs within words, both correct on the first try | The transition in `rail` or `rain` |
+| Slips · `E → R`, 3 errors | The target was E, but the first attempt was R three times | The target E |
 
-In progressive or all-letter practice, click an arrow or route and choose **练此弱点** (Practice this weakness). Press Enter when the drill ends to return. To skip the review, type the next lesson’s first character or press Tab to skip its first word.
+In progressive or all-letter practice, click an arrow or route and choose **Practice**. Press Enter when the drill ends to return. To skip the review, type the next lesson’s first character or press Tab to skip its first word.
 
-Open **记录 / 分析 → 击键分析** (Keystroke analysis) to select **上一课** (Last lesson), today, the last 7 days or the last 30 days. **历史对比** compares the last complete recorded session with its predecessor, or a date range with the immediately preceding range of equal length. Select a key or route and choose **开始专项训练** (Start drill).
+Open **History → Key analysis** to select **Last lesson**, today, the last 7 days or the last 30 days. **Compare** compares the last complete recorded session with its predecessor, or a date range with the immediately preceding range of equal length. Select a key or route and choose **Start drill**.
 
 <details>
 <summary>Reading the charts and scores</summary>
@@ -138,20 +140,20 @@ Open **记录 / 分析 → 击键分析** (Keystroke analysis) to select **上�
 
 ## Backups and privacy
 
-Open **记录 / 分析 → 训练记录 → 打开数据目录** (Open data folder) to find the active library. The installed build defaults to `Data` inside the installation folder. The portable build defaults to `%LocalAppData%\KeySense`. Versions share the location through `data-root.txt`, so a previously selected folder can still be active.
+Open **History → Open data folder** to find the active library. The installed build defaults to `Data` inside the installation folder. The portable build defaults to `%LocalAppData%\KeySense`. Versions share the location through `data-root.txt`, so a previously selected folder can still be active.
 
 1. **Back up.** Locate the folder, exit KeySense normally and wait for it to close. Copy the entire folder outside the installation and any Git repository. Check that the copy contains `Database/keysense.db`.
-2. **Move.** In Training history, select **更改数据目录** (Change data folder). Choose an empty folder to copy the library and keep the original. Choosing an existing library switches to it without merging records.
-3. **Restore.** Back up your current library first. Copy the backup you want to restore to a new, writable folder. Use **更改数据目录** to choose the folder containing `Database`. Verify your latest lesson after the app restarts.
+2. **Move.** In **History**, select **Change folder**. Choose an empty folder to copy the library and keep the original. Choosing an existing library switches to it without merging records.
+3. **Restore.** Back up your current library first. Copy the backup you want to restore to a new, writable folder. Use **Change folder** to choose the folder containing `Database`. Verify your latest lesson after the app restarts.
 
 Uninstalling keeps your data. Share the original release files only. Keep personal settings, history, reports, screenshots and backups private.
 
 <details>
 <summary>Network access, reports and update logs</summary>
 
-Training, word selection, analysis and report generation work offline. **AI 分析报告** lets you preview and copy a report for today or the last 7 or 30 days. KeySense never sends it to an external AI service automatically. Reports go to `Reports/`, weakness summaries to `AI/weaknesses.json` and monthly logs to `Logs/training/`.
+Training, word selection, analysis and report generation work offline. **AI report** lets you preview and copy a report for today or the last 7 or 30 days. KeySense never sends it to an external AI service automatically. Reports go to `Reports/`, weakness summaries to `AI/weaknesses.json` and monthly logs to `Logs/training/`.
 
-**检查更新** contacts GitHub on request. The updater verifies the ZIP’s SHA-256 and file manifest and stages the new build in its own `Application/<version>` folder. It switches the default after the new build opens the library and main window. If startup validation fails, it tries to restart the previous build. See `Updates/update.log` under the installation folder. Reverting the program leaves database changes in place.
+**Check for updates** contacts GitHub on request. The updater verifies the ZIP’s SHA-256 and file manifest and stages the new build in its own `Application/<version>` folder. It switches the default after the new build opens the library and main window. If startup validation fails, it tries to restart the previous build. See `Updates/update.log` under the installation folder. Reverting the program leaves database changes in place.
 
 </details>
 
@@ -161,12 +163,13 @@ Training, word selection, analysis and report generation work offline. **AI 分�
 
 | Symptom | What to do |
 | --- | --- |
-| The hands are missing | Check for v0.13.0 or later. Resume practice and select **显示键盘**. If a review is open, type the next lesson’s first character. |
+| I want to add a language | Open **History → Open data folder**. Put a [JSON language pack](src/KeySense.Core/Languages/en-US.json) in `Config/Languages/` and restart. Give it a unique `code` and native `name`. Keep the keys and numbered placeholders. Missing strings fall back to Simplified Chinese. |
+| The hands are missing | Check for v0.13.0 or later. Resume practice and select **Show keyboard**. If a review is open, type the next lesson’s first character. |
 | The cursor stops at a word boundary | Press Space for `·`, even at the end of a line. |
 | Proficiency is high but the next letter is locked | Check for 60 samples, both accuracy and speed thresholds, and a lesson with no skips. |
 | Yesterday’s goal is still visible after midnight | Resume typing. The goal uses the local date, but an idle window can keep the old display until the next input. No restart is required. |
-| A save failed | Reconnect the data drive, check write access and select **重试保存** (Retry save). Forcing the app to close may lose unsaved practice. |
-| An older version cannot find an x64 update | Choose **打开发布页** (Open release page) and follow the [Setup upgrade steps](#install). |
+| A save failed | Reconnect the data drive, check write access and select **Retry save**. Forcing the app to close may lose unsaved practice. |
+| An older version cannot find an x64 update | Choose **Open Releases** (打开发布页) and follow the [Setup upgrade steps](#install). |
 
 <a id="settings"></a>
 
@@ -192,7 +195,7 @@ Theme, keyboard visibility and endless mode are stored in `Config/theme.txt`, `C
 <details>
 <summary>Import a finger drill or an English exercise</summary>
 
-Create the two UTF-8 files from **one** example in the data folder’s `AI/` subfolder. Select **导入专项**. Both files must use the same `planId`. Training and review texts must differ and cover the target. Limit each exercise to 140 characters and each word to 32 characters.
+Create the two UTF-8 files from **one** example in the data folder’s `AI/` subfolder. Select **Import**. Both files must use the same `planId`. Training and review texts must differ and cover the target. Limit each exercise to 140 characters and each word to 32 characters.
 
 **Finger drill.** Use unlocked keys. This example uses F and J.
 

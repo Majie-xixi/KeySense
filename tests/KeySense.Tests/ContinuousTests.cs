@@ -429,7 +429,7 @@ public class ContinuousTests
         public bool Endless {get;set;}
         public Settings Settings=>new();
         public string Root=>"";
-        public string? Warning=>null;
+        public LocalizedMessage? Warning=>null;
         public Lesson[] Import(string allowed)=>[];
         public void Export() {}
         public string ExportReport(int days=7)=>"";

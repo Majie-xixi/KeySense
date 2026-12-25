@@ -1,3 +1,4 @@
+using static KeySense.Core.I18n;
 using System.IO;
 using System.Windows;
 using KeySense.Core;
@@ -38,6 +39,7 @@ public partial class App : Application
             bool prepare = e.Args.Contains("--prepare-data");
             try
             {
+                LoadLanguages(null, InstallLayout.Root);
                 if (!prepare && !trial && InstallLayout.ShouldRelaunch(AppContext.BaseDirectory))
                 {
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
@@ -48,7 +50,7 @@ public partial class App : Application
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
             {
-                MessageBox.Show("无法定位当前版本，请通过安装目录中的 KeySense.exe 启动或使用安装程序修复。","KeySense");
+                MessageBox.Show(T("startup.entry"),"KeySense");
                 Shutdown(1);
                 return;
             }
@@ -67,7 +69,7 @@ public partial class App : Application
                        !File.Exists(Path.Combine(app,"KeySense.data-ready")) && OtherInstanceRunning())
                     {
                         if(prepare || trial) { Shutdown(3); return; }
-                        if(MessageBox.Show("请先正常退出旧版 KeySense，以便迁移最后一轮记录。关闭后点击确定重试。",
+                        if(MessageBox.Show(T("startup.migrate"),
                             "KeySense",MessageBoxButton.OKCancel)==MessageBoxResult.OK) continue;
                         Shutdown(); return;
                     }
@@ -88,11 +90,11 @@ public partial class App : Application
                 catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or Microsoft.Data.Sqlite.SqliteException)
                 {
                     if(prepare || trial) { Shutdown(4); return; }
-                    var choice=MessageBox.Show("无法打开指定的训练库。为避免记录分散，已停止写入。\n\n是  ·  重新连接磁盘后重试\n否  ·  选择已有数据目录\n取消  ·  退出",
+                    var choice=MessageBox.Show(T("startup.missing"),
                         "KeySense",MessageBoxButton.YesNoCancel,MessageBoxImage.Warning);
                     if(choice==MessageBoxResult.Cancel) { Shutdown(); return; }
                     if(choice!=MessageBoxResult.No) continue;
-                    var dialog=new Microsoft.Win32.OpenFolderDialog {Title="选择包含 Database 的 KeySense 数据目录"};
+                    var dialog=new Microsoft.Win32.OpenFolderDialog {Title=T("startup.select")};
                     if(dialog.ShowDialog()!=true) continue;
                     try
                     {
@@ -100,12 +102,13 @@ public partial class App : Application
                         if(File.Exists(Path.Combine(InstallLayout.Root,"KeySense.install.ini")))
                             File.WriteAllText(Path.Combine(InstallLayout.Root,"KeySense.data-ready"),"1");
                     }
-                    catch(Exception error) { MessageBox.Show(error.Message,"无法切换训练库"); }
+                    catch(Exception error) { MessageBox.Show(error.Message,T("startup.switchFailed")); }
                 }
             }
         }
         try
         {
+            LoadLanguages(root, e.Args.Contains("--smoke") ? null : InstallLayout.Root);
             var version=typeof(App).Assembly.GetName().Version?.ToString(3)??"0.0.0";
             var smokeClock=e.Args.Contains("--smoke")?new SmokeClock():null;
             var services=new ServiceCollection().AddSingleton(smokeClock??TimeProvider.System)
@@ -141,7 +144,7 @@ public partial class App : Application
         {
             if(e.Args.Contains("--smoke")) throw;
             if(trial) { Shutdown(1); return; }
-            MessageBox.Show("无法打开本地训练库。请检查数据目录权限或软件版本。\n"+ex.GetType().Name,"KeySense");
+            MessageBox.Show(T("startup.failed")+ex.GetType().Name,"KeySense");
             Shutdown(1);
         }
     }

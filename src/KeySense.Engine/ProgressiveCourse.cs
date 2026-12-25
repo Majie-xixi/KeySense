@@ -142,7 +142,7 @@ internal sealed class ProgressiveCourse
             if(recent.Count>25) recent.RemoveAt(0);
         }
         var text=string.Join(' ',items);
-        return new("渐进",text,Focus:State.Focus,Stage:State.Level,Reason:"渐进训练",
+        return new("渐进",text,Focus:State.Focus,Stage:State.Level,Reason:new LocalizedMessage("nav.progressive"),
             MaterialId:Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16],
             TrailingSpace:trailingSpace);
     }

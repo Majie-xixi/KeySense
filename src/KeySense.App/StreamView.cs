@@ -1,3 +1,4 @@
+using static KeySense.Core.I18n;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -25,7 +26,7 @@ public partial class MainWindow
         theme = lightTheme ? ThemePalette.Light : ThemePalette.Dark;
         theme.ApplyTo(Resources);
         renderedBaseline = null;
-        ThemeToggle.Content = lightTheme ? "深色" : "浅色";
+        ThemeToggle.Content = lightTheme ? T("theme.dark") : T("theme.light");
         UpdateWindowFrame();
         Render();
         if (Overlay.IsVisible)
@@ -48,7 +49,7 @@ public partial class MainWindow
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Notice.Text = "主题偏好未保存，本次切换仍然生效";
+            Notice.Text = T("theme.error");
         }
     }
 
@@ -66,13 +67,6 @@ public partial class MainWindow
         {
             if (model.State.Live is { } live) StreamMetrics(live);
         };
-        if (model.State.Live?.Course is { } initial)
-        {
-            for (int n = 6; n <= initial.Order.Length; n++)
-                StartLevel.Items.Add($"{char.ToUpperInvariant(initial.Order[n - 1])}  ·  已开放 {n} 键   {initial.Order[..n].ToUpperInvariant()}");
-            StartLevel.SelectedIndex = 0;
-        }
-        VersionLabel.Text = $"F11 全屏 · v{typeof(App).Assembly.GetName().Version?.ToString(3)}";
         try { boardOpen = !File.Exists(BoardPreference) || File.ReadAllText(BoardPreference).Trim() != "0"; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { boardOpen = true; }
         try { lightTheme = File.Exists(ThemePreference) && File.ReadAllText(ThemePreference).Trim() == "light"; }
@@ -117,7 +111,7 @@ public partial class MainWindow
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Notice.Text = "键盘偏好未保存，本次选择仍然生效";
+            Notice.Text = T("keyboard.error");
         }
     }
 
@@ -151,24 +145,24 @@ public partial class MainWindow
         long ms = live.SettledTodayMs;
         double progress = live.Endless ? ms / 60000d : live.TodayLessons;
         Fill.Width = Trainer.IsTest ? 0 : Track.ActualWidth * Math.Clamp(progress / live.DailyMinutes, 0, 1);
-        DailyText.Text = Trainer.IsTest ? "测试模式 · 不计入今日目标" : live.Endless
-            ? $"{ms / 60000:00}:{ms / 1000 % 60:00} / {live.DailyMinutes} 分钟"
-            : $"{live.TodayLessons} / {live.DailyMinutes} 课   ·   {ms / 60000:00}:{ms / 1000 % 60:00}";
+        DailyText.Text = Trainer.IsTest ? T("daily.test") : live.Endless
+            ? T("daily.minutes", $"{ms / 60000:00}", $"{ms / 1000 % 60:00}", live.DailyMinutes)
+            : T("daily.lessons", live.TodayLessons, live.DailyMinutes, $"{ms / 60000:00}", $"{ms / 1000 % 60:00}");
     }
 
     void UpdateWeakPracticeButton(string? target)
     {
         WeakPractice.Visibility = Show(target != null);
-        WeakPractice.Content = target != null ? $"练此弱点  {Route(target)}" : "";
+        WeakPractice.Content = target != null ? T("drill.weak", Route(target)) : "";
     }
 
     void RenderSummary(LiveStats live)
     {
         var sum = live.LastSummary;
-        string label = live.Endless ? "上一组" : "上一课";
+        string label = live.Endless ? T("period.group") : T("period.lesson");
         SpeedLabel.Text = label + " WPM";
-        AccuracyLabel.Text = label + "首击准确率";
-        PointsLabel.Text = label + "得分";
+        AccuracyLabel.Text = T("summary.accuracy", label);
+        PointsLabel.Text = T("summary.score", label);
         Speed.Text = sum?.Wpm.ToString("0") ?? "—";
         Accuracy.Text = sum?.Accuracy.ToString("0.0%") ?? "—";
         Points.Text = sum?.Score.ToString("N0") ?? "—";
@@ -179,25 +173,25 @@ public partial class MainWindow
         }
         Delta(SpeedDelta, sum?.WpmDelta, "+0.0;-0.0;0.0");
         Delta(AccuracyDelta, sum?.AccuracyDelta * 100, "+0.0' pp';-0.0' pp';0.0' pp'");
-        AccuracyDelta.ToolTip = "与前一次相比，首击准确率变化的百分点";
+        AccuracyDelta.ToolTip = T("metric.delta");
         Delta(PointsDelta, sum?.ScoreDelta, "+0;-0;0");
 
         UpdateWeakPracticeButton(reviewPracticeTarget ?? sum?.WeakTarget);
         SummaryBadgeText.Text = sum?.Announcement switch
         {
-            "解锁" => $"解锁新键 {sum.NextFocus.ToUpperInvariant()}",
-            "复习" => $"复习 {sum.NextFocus.ToUpperInvariant()}",
+            "解锁" => T("course.unlocked", sum.NextFocus.ToUpperInvariant()),
+            "复习" => T("course.review", sum.NextFocus.ToUpperInvariant()),
             _ => ""
         };
         if (sum == null)
         {
-            SummaryText.Text = live.Endless ? "每 10 词自动换组，组末按空格继续" : "敲完最后一个字母自动换课，直接输入下一课首字母";
+            SummaryText.Text = live.Endless ? T("endless.intro") : T("course.intro");
             return;
         }
         string heat = sum.HasFocusHeat
-            ? $"   ·   {sum.FocusKey.ToUpperInvariant()} 熟练度 {sum.FocusHeatBefore}% → {sum.FocusHeatAfter}%" : "";
-        string goal = !live.Endless && !sum.Counted ? "   ·   不足 80%，未计入目标" : "";
-        SummaryText.Text = $"{label}   {sum.Words} 词   ·   最长连对 {sum.BestStreak}{heat}{goal}";
+            ? T("summary.heat", sum.FocusKey.ToUpperInvariant(), sum.FocusHeatBefore, sum.FocusHeatAfter) : "";
+        string goal = !live.Endless && !sum.Counted ? T("summary.goal") : "";
+        SummaryText.Text = T("summary.stats", label, sum.Words, sum.BestStreak, heat, goal);
     }
 
     bool RenderStream(Snapshot s)
@@ -218,9 +212,9 @@ public partial class MainWindow
         Daily.Visibility = HeatPanel.Visibility = PointsPanel.Visibility = Show(stream);
         ClassicTitle.Visibility = DurationPanel.Visibility = Show(!stream);
         KeysToggle.Visibility = Show(typing && !s.Paused);
-        KeysToggle.Content = boardOpen ? "隐藏键盘" : "显示键盘";
+        KeysToggle.Content = boardOpen ? T("keyboard.hide") : T("keyboard.show");
         Board.Visibility = Show(!stream || boardOpen);
-        Next.Content = stream ? "下一课  Enter" : "下一轮  Enter";
+        Next.Content = stream ? T("action.lesson") : T("action.next");
         Guide.HorizontalAlignment = stream || s.Result == null ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         if (live == null)
         {
@@ -234,12 +228,12 @@ public partial class MainWindow
             RenderRibbon(live.Baseline, s.Lesson.Focus);
         }
         WeakPractice.IsEnabled = !Trainer.Saving && !Trainer.Unsaved;
-        EndlessToggle.Content = live.Endless ? "无限流：开" : "无限流：关";
-        EndRun.Content = live.Endless ? "结束结算" : "结束本课";
+        EndlessToggle.Content = live.Endless ? T("endless.on") : T("endless.off");
+        EndRun.Content = live.Endless ? T("endless.end") : T("course.end");
         if (!Trainer.Saving && Trainer.Notice == "" && !Trainer.IsTest)
             Notice.Text = live.Endless
-                ? "无限流   ·   空格换组   ·   Tab 跳词   ·   Esc 暂停"
-                : "中点表示空格   ·   Tab 跳词   ·   Esc 暂停";
+                ? T("endless.hint")
+                : T("course.hint");
         Count.Text = "";
         if (s.Result != null)
         {
@@ -248,31 +242,31 @@ public partial class MainWindow
             bool emptyRun = s.Result.Total == 0 && s.Result.Skips == 0 && live.Words == 0;
             Prompt.Foreground = theme.Accent;
             Prompt.FontFamily = FontFamily;
-            Prompt.Text = emptyRun ? "本课已结束" : s.Result.Interrupted ? "本课已中止" : "训练完成";
+            Prompt.Text = emptyRun ? T("result.ended") : s.Result.Interrupted ? T("result.interrupted") : T("result.finished");
             Entry.Inlines.Add(new Run(emptyRun
-                ? "本次尚未开始输入，未写入训练记录"
-                : $"{s.Result.Wpm:0} WPM   ·   首击 {s.Result.Accuracy:P1}   ·   完成 {live.Words} 词   ·   得分 {live.Score}   ·   最长连对 {live.Best}   ·   跳过 {s.Result.Skips} 词")
+                ? T("result.empty")
+                : T("result.stats", $"{s.Result.Wpm:0}", $"{s.Result.Accuracy:P1}", live.Words, live.Score, live.Best, s.Result.Skips))
             {
                 FontFamily = FontFamily,
                 FontSize = 15,
                 Foreground = theme.Secondary
             });
             Guide.Text = emptyRun
-                ? "按 Enter 开始新课，或点击上方切换模式"
+                ? T("result.start")
                 : Trainer.IsTest
-                    ? "测试结束，未写入正式记录"
+                    ? T("result.test")
                     : s.Result.Interrupted
-                        ? "已保存已练部分，按 Enter 开始下一课"
+                        ? T("result.saved")
                         : live.Best > live.PreviousBest
-                            ? "刷新最长连对纪录！按 Enter 继续"
-                            : "已保存本次训练，按 Enter 开始新一轮";
+                            ? T("result.best")
+                            : T("result.continue");
             if (Trainer.Unsaved || Trainer.Saving) Guide.Text = Notice.Text;
             Highlight();
             return true;
         }
         LessonProgressPanel.Visibility = Show(!live.Endless);
         LessonProgressFill.Width = 96d * s.Index / live.LessonWords;
-        LessonProgressText.Text = $"{s.Index}/{live.LessonWords} 词";
+        LessonProgressText.Text = T("course.words", s.Index, live.LessonWords);
         PracticeText.Display(s, theme);
         ShowFingering(s, s.Caret, StreamGuide);
         return true;
@@ -307,11 +301,11 @@ public partial class MainWindow
             frame.BorderBrush = target ? theme.Accent : locked ? theme.BorderSubtle : theme.KeyBorder;
             frame.BorderThickness = locked ? new Thickness(1) : new Thickness(1, 1, 1, 2);
             frame.ToolTip = locked
-                ? $"{key.Text}  ·  第 {course!.Order.IndexOf(letter) + 1} 个开放"
-                : $"{key.Text}  ·  熟练度 {level}%";
+                ? T("course.order", key.Text, course!.Order.IndexOf(letter) + 1)
+                : T("course.heat", key.Text, level);
         }
 
-        FocusLabel.Text = $"重点键 {focus.ToUpperInvariant()}  ·  {baseline.Heat[focus[0] - 'a']}%";
+        FocusLabel.Text = T("course.focus", focus.ToUpperInvariant(), baseline.Heat[focus[0] - 'a']);
         if (course != null) RenderCourse(course, focus);
     }
 
@@ -320,12 +314,12 @@ public partial class MainWindow
         int n = p.Allowed.Length;
         Advance.IsEnabled = n < 26;
         RollBack.IsEnabled = n > 6;
-        Advance.Content = n == 26 ? "全部开放" : $"解锁下一键  {char.ToUpperInvariant(p.Order[n])}";
+        Advance.Content = n == 26 ? T("course.allKeys") : T("course.next", char.ToUpperInvariant(p.Order[n]));
         SampleFill.Width = 68 * p.Samples / 60d;
         string speed = p.Speed?.ToString("0%") ?? "—";
         string accuracy = p.Samples == 0 ? "—" : p.Accuracy.ToString("0.0%");
         string keyLabel = (p.Focus.Length > 0 ? p.Focus : focus).ToUpperInvariant();
-        CourseInfo.Text = $"{keyLabel} 样本 {p.Samples}/60  ·  首击 {accuracy}  ·  速度 {speed}  ·  {n}/26 键";
-        CourseInfo.ToolTip = $"当前重点键 {keyLabel} 的最近 60 次样本进度。达标解锁条件：60/60 样本、首击 ≥ {p.RequiredAccuracy:0%}、相对速度 ≥ {p.RequiredSpeed:0%}。";
+        CourseInfo.Text = T("course.info", keyLabel, p.Samples, accuracy, speed, n);
+        CourseInfo.ToolTip = T("course.tooltip", keyLabel, $"{p.RequiredAccuracy:0%}", $"{p.RequiredSpeed:0%}");
     }
 }

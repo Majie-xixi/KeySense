@@ -347,7 +347,12 @@ internal static class Program
         catch (Exception ex)
         {
             Log("Launch failed: " + ex.GetType().Name);
-            if (args.Length == 0) MessageBox.Show("无法启动 KeySense，请使用安装程序覆盖修复。训练数据会保留。","KeySense");
+            if (args.Length == 0)
+            {
+                // The app and its language packs may be unavailable during recovery.
+                using var message = new StreamReader(typeof(Program).Assembly.GetManifestResourceStream("KeySense.Recovery")!);
+                MessageBox.Show(message.ReadToEnd(), "KeySense");
+            }
             return 1;
         }
     }
