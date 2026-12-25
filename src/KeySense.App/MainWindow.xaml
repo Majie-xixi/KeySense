@@ -658,7 +658,10 @@
        <Canvas Name="ReviewMap" Width="696" Height="148"/>
        <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="12,4"/>
        <StackPanel Width="202" VerticalAlignment="Center">
-        <StackPanel Name="ReviewTabs" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+        <StackPanel Name="ReviewTabs" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,2"/>
+        <TextBlock Name="ReviewMeta" FontSize="10.5" HorizontalAlignment="Center" Margin="0,0,0,4"
+                   FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
+                   Foreground="{DynamicResource MutedBrush}"/>
         <StackPanel Name="ReviewRoutes"/>
        </StackPanel>
       </StackPanel>
@@ -797,7 +800,7 @@
                 CornerRadius="9" Padding="3">
          <StackPanel Name="Periods" Orientation="Horizontal"/>
         </Border>
-        <TextBlock Name="Totals" VerticalAlignment="Center" FontSize="12.5"
+        <TextBlock Name="Totals" VerticalAlignment="Center" FontSize="12.5" TextWrapping="Wrap"
                    FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
                    Foreground="{DynamicResource SecondaryBrush}"/>
        </DockPanel>

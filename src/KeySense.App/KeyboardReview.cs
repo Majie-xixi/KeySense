@@ -74,6 +74,14 @@ public partial class MainWindow
         }
         Tab(shortReview ? "键对 · ms" : "本轮键对", Layer.键对, "键帽为平均间隔，绿快红慢。箭头为词内连续首击正确的键对。");
         Tab($"误触 {stats.Total.Errors}", Layer.误触, "键帽为首击错误率，箭头从目标键指向实际误按键。");
+        ReviewMeta.Visibility = Show(!shortReview);
+        if (!shortReview)
+        {
+            string scope = reviewRound?.Mode is "渐进" or "连续"
+                ? (model.State.Live?.Endless == true ? "仅本组" : "仅本课")
+                : "仅本轮";
+            ReviewMeta.Text = $"{scope} · {stats.Total.Attempts} 击 · 均 {Ms(stats.Total.Mean)}";
+        }
 
         Dictionary<char, Point> centers = [];
         var layout = shortReview ? MapLayout.ShortReview : MapLayout.Review;

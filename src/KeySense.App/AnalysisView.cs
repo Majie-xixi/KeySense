@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using KeySense.Core;
 using KeySense.Engine;
 
 namespace KeySense.App;
@@ -32,11 +33,23 @@ public partial class MainWindow
 
     void LoadAnalysis()
     {
-        var end=DateTime.Today.AddDays(1);
-        var start=end.AddDays(-days);
-        currentStats=new(Trainer.History,start,end);
-        previousStats=new(Trainer.History,start.AddDays(-days),start);
-        Totals.Text=$"{start:MM/dd} – {end.AddDays(-1):MM/dd}    ·    {currentStats.Total.Attempts:N0} 次首击    ·    准确率 {Rate(currentStats.Total.Accuracy)}";
+        if(days==0)
+        {
+            var valid=Trainer.History.Where(r=>r.InputModel==InteractionModels.CharBlock && !r.Interrupted && r.Keys.Count>0).Take(2).ToArray();
+            currentStats=valid.Length>0?new(valid[0]):new([],DateTime.MinValue,DateTime.MinValue);
+            previousStats=valid.Length>1?new(valid[1]):new([],DateTime.MinValue,DateTime.MinValue);
+            Totals.Text=valid.Length==0
+                ?"暂无已保存的单课击键记录"
+                :$"上一课（{valid[0].Date:MM/dd HH:mm}）   ·   {currentStats.Total.Attempts:N0} 次首击   ·   准确率 {Rate(currentStats.Total.Accuracy)}   ·   均 {Ms(currentStats.Total.Mean)}";
+        }
+        else
+        {
+            var end=DateTime.Today.AddDays(1);
+            var start=end.AddDays(-days);
+            currentStats=new(Trainer.History,start,end);
+            previousStats=new(Trainer.History,start.AddDays(-days),start);
+            Totals.Text=$"{start:MM/dd} – {end.AddDays(-1):MM/dd}   ·   {currentStats.Total.Attempts:N0} 次首击   ·   准确率 {Rate(currentStats.Total.Accuracy)}   ·   均 {Ms(currentStats.Total.Mean)}";
+        }
         AnalysisPage.ScrollToTop();
         DrawAnalysis();
     }
@@ -88,8 +101,8 @@ public partial class MainWindow
         Periods.Children.Clear();
         Layers.Children.Clear();
         Routes.Children.Clear();
-        foreach(int n in new[]{1,7,30})
-            Choice(Periods,n==1?"今天":$"近 {n} 天",days==n,()=>{days=n;LoadAnalysis();});
+        foreach(int n in new[]{0,1,7,30})
+            Choice(Periods,n==0?"上一课":n==1?"今天":$"近 {n} 天",days==n,()=>{days=n;LoadAnalysis();});
         foreach(var mode in Enum.GetValues<Layer>())
             Choice(Layers,mode.ToString(),layer==mode,()=>{layer=mode;DrawAnalysis();});
 
@@ -111,7 +124,9 @@ public partial class MainWindow
             Layer.键对 when legacy=>"旧记录仅统计出错或间隔超过 450 ms 的键对。完成新版练习后可查看平均耗时。",
             Layer.键对=>"词内连续首击正确的平均间隔   ·   优先显示至少 3 个样本的慢键对，点击路线查看详情",
             Layer.手指负荷=>"颜色区分标准指法分区   ·   键上显示首击次数，选择键位查看对应手指的预计负荷",
-            _=>$"与此前 {days} 天比较平均间隔   ·   绿色为加快，红色为变慢，灰色为缺少可比样本"
+            _=>days==0
+                ?"与前一次练习比较平均间隔   ·   绿色为加快，红色为变慢，灰色为缺少可比样本"
+                :$"与此前 {days} 天比较平均间隔   ·   绿色为加快，红色为变慢，灰色为缺少可比样本"
         };
         if(a.Total.Attempts==0) Legend.Text="这段时间暂无已保存的击键记录。可以切换时间范围，或选键开始练习。";
         else if(paths.Length==0 && layer==Layer.误触) Legend.Text="这段时间没有键盘图内的误触记录。";
@@ -256,7 +271,7 @@ public partial class MainWindow
         var prior=previousStats.Keys[c];
         SelectionNote.Text=layer==Layer.手指负荷
             ?$"该指负责 {group.Attempts} 次，占比 {Rate(a.Total.Attempts==0?null:group.Attempts/(double)a.Total.Attempts)}，准确率 {Rate(group.Accuracy)}"
-            :$"此前 {days} 天    ·    首击 {prior.Attempts} 次    ·    准确率 {Rate(prior.Accuracy)}    ·    平均 {Ms(prior.Mean)}";
+            :$"{(days==0?"前一次练习":$"此前 {days} 天")}    ·    首击 {prior.Attempts} 次    ·    准确率 {Rate(prior.Accuracy)}    ·    平均 {Ms(prior.Mean)}";
     }
 
     void DrawRoute(Canvas map,Dictionary<char,Point> centers,string pair,bool active,Action<string> select,double scale=1)

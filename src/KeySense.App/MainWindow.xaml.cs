@@ -261,6 +261,9 @@ public partial class MainWindow : Window
                 return;
             case "Analysis":
                 await Send("Pause");
+                if (ReferenceEquals(sender, SummaryAnalysis) &&
+                    Trainer.History.Any(r => r.InputModel == InteractionModels.CharBlock && !r.Interrupted && r.Keys.Count > 0))
+                    this.days = 0;
                 SetHistoryPage(true);
                 Overlay.Visibility = Visibility.Visible;
                 return;
@@ -1120,6 +1123,9 @@ public partial class MainWindow : Window
             if (!ReviewDeck.IsVisible || GuideDeck.IsVisible || ReviewMap.Children.Count != 33 ||
                 ReviewRoutes.Children.Count != 3 || reviewStats?.Total.Attempts != Trainer.History[0].Total)
                 throw new InvalidOperationException("换课后未自动显示本课键对");
+            if (!ReviewMeta.IsVisible || !ReviewMeta.Text.StartsWith("仅本课") ||
+                !ReviewMeta.Text.Contains(Ms(reviewStats!.Total.Mean)))
+                throw new InvalidOperationException("课末键盘缺少本课范围或平均间隔");
             if (preview != null)
             {
                 Capture(preview + ".summary.png");
@@ -1135,7 +1141,9 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("误触方向或练习状态异常");
             if (preview != null) Capture(preview + ".mistakes.png");
             SummaryAnalysis.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            if (!AnalysisPage.IsVisible) throw new InvalidOperationException();
+            if (!AnalysisPage.IsVisible || days != 0 || !Totals.Text.StartsWith("上一课") ||
+                currentStats.Total.Attempts != reviewStats.Total.Attempts || previousStats.Total.Attempts != 0)
+                throw new InvalidOperationException("从课末打开的击键分析应只显示刚完成的一课");
             foreach (var mode in Enum.GetValues<Layer>())
             {
                 ((Button)Layers.Children[(int)mode]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -1165,6 +1173,15 @@ public partial class MainWindow : Window
             await Send(" ");
             if (model.State.Result != null || model.State.Index != 0 || model.State.Live!.TodayLessons != 1 || !ReviewDeck.IsVisible)
                 throw new InvalidOperationException("无限流切换错误");
+            if (!ReviewMeta.Text.StartsWith("仅本组")) throw new InvalidOperationException("无限流的分析范围错误");
+            SummaryAnalysis.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (currentStats.Total.Attempts != Trainer.History[0].Total || previousStats.Total.Attempts != Trainer.History[1].Total)
+                throw new InvalidOperationException("上一课和前一次练习应分别统计");
+            ((Button)Periods.Children[2]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (days != 7 || currentStats.Total.Attempts != Trainer.History.Sum(row => row.Total))
+                throw new InvalidOperationException("切换到近 7 天未恢复多轮汇总");
+            SetHistoryPage(false);
+            Overlay.Visibility = Visibility.Collapsed;
             await Send("指法");
             if (Accuracy.Text != "—" || AccuracyDelta.Text != "") throw new InvalidOperationException();
             // Wait for the actual post-save refresh, not just the writer's flag.
