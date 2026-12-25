@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1120" height="414" viewBox="0 0 1120 414" role="img" aria-labelledby="title desc">
+  <title id="title">KeySense 课末键盘分析示意</title>
+  <desc id="desc">金色弧线指向选中的 A 到 I。五次有效按键的平均间隔是 350 毫秒，可以点练此弱点进入专项，也可以直接打下一课。</desc>
+  <defs>
+    <style>
+      text { font-family: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif }
+      .keys text { font-family: "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace }
+    </style>
+    <rect id="empty" x="-34" y="-35" width="68" height="70" rx="9" fill="#20232b" stroke="#353a46" stroke-width="1.5"/>
+    <rect id="slow" x="-34" y="-35" width="68" height="70" rx="9" fill="#452d36" stroke-width="2"/>
+    <rect id="fast" x="-34" y="-35" width="68" height="70" rx="9" fill="#203b35" stroke-width="2"/>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto" viewBox="0 0 6 6">
+      <path d="M0 0L6 3 0 6 1.4 3Z" fill="#edb662"/>
+    </marker>
+    <marker id="faint" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto" viewBox="0 0 6 6">
+      <path d="M0 0L6 3 0 6 1.4 3Z" fill="#babfcb"/>
+    </marker>
+  </defs>
+
+  <rect x="1" y="1" width="1118" height="412" rx="24" fill="#131417" stroke="#2a2e38" stroke-width="2"/>
+  <g font-size="18" fill="#c9c6c1">
+    <text x="36" y="49" fill="#f4f1eb" font-weight="600">上一课　25 词</text>
+    <text x="188" y="49">最长连对 34　 ·　 L 熟练度 68% → 74%</text>
+    <rect x="753" y="17" width="204" height="46" rx="10" fill="#34291e" stroke="#825d36"/>
+    <text x="855" y="48" fill="#edb662" text-anchor="middle" font-weight="600">练此弱点　A → I</text>
+    <text x="990" y="49">击键分析</text>
+  </g>
+
+  <rect x="20" y="84" width="1080" height="272" rx="17" fill="#1a1c21" stroke="#323640"/>
+  <g class="keys" font-size="20" font-weight="600" fill="#b0afad">
+    <g transform="translate(75 143)">
+      <use xlink:href="#empty" x="0"/><text x="-23" y="-9">Q</text>
+      <use xlink:href="#empty" x="74"/><text x="51" y="-9">W</text>
+      <g transform="translate(148 0)">
+        <use xlink:href="#fast" stroke="#345947"/>
+        <text x="-23" y="-9" fill="#f5f2eb">E</text><circle cx="19" cy="-20" r="5" fill="#6ed3a5"/>
+        <text y="23" text-anchor="middle" font-size="14" font-weight="500" fill="#f4f1eb">158 ms</text>
+      </g>
+      <g transform="translate(222 0)">
+        <use xlink:href="#fast" stroke="#345947"/>
+        <text x="-23" y="-9" fill="#f5f2eb">R</text><circle cx="19" cy="-20" r="4" fill="#6ed3a5"/>
+        <text y="23" text-anchor="middle" font-size="14" font-weight="500" fill="#f4f1eb">184 ms</text>
+      </g>
+      <use xlink:href="#empty" x="296"/><text x="273" y="-9">T</text>
+      <use xlink:href="#empty" x="370"/><text x="347" y="-9">Y</text>
+      <use xlink:href="#empty" x="444"/><text x="421" y="-9">U</text>
+      <g transform="translate(518 0)">
+        <use xlink:href="#slow" stroke="#edb662"/>
+        <text x="-23" y="-9" fill="#f5f2eb">I</text><circle cx="19" cy="-20" r="6" fill="#f07484"/>
+        <text y="23" text-anchor="middle" font-size="14" font-weight="500" fill="#f4f1eb">263 ms</text>
+      </g>
+      <use xlink:href="#empty" x="592"/><text x="569" y="-9">O</text>
+      <use xlink:href="#empty" x="666"/><text x="643" y="-9">P</text>
+    </g>
+    <g transform="translate(95 221)">
+      <g transform="translate(0 0)">
+        <use xlink:href="#fast" stroke="#edb662"/>
+        <text x="-23" y="-9" fill="#f5f2eb">A</text><circle cx="19" cy="-20" r="5" fill="#6ed3a5"/>
+        <text y="23" text-anchor="middle" font-size="14" font-weight="500" fill="#f4f1eb">192 ms</text>
+      </g>
+      <use xlink:href="#empty" x="74"/><text x="51" y="-9">S</text>
+      <use xlink:href="#empty" x="148"/><text x="125" y="-9">D</text>
+      <use xlink:href="#empty" x="222"/><text x="199" y="-9">F</text>
+      <use xlink:href="#empty" x="296"/><text x="273" y="-9">G</text>
+      <use xlink:href="#empty" x="370"/><text x="347" y="-9">H</text>
+      <use xlink:href="#empty" x="444"/><text x="421" y="-9">J</text>
+      <use xlink:href="#empty" x="518"/><text x="495" y="-9">K</text>
+      <g transform="translate(592 0)">
+        <use xlink:href="#slow" stroke="#64434b"/>
+        <text x="-23" y="-9" fill="#f5f2eb">L</text><circle cx="19" cy="-20" r="7" fill="#f07484"/>
+        <text y="23" text-anchor="middle" font-size="14" font-weight="500" fill="#f4f1eb">278 ms</text>
+      </g>
+      <use xlink:href="#empty" x="666"/><text x="643" y="-9">;</text>
+    </g>
+    <g transform="translate(115 299)">
+      <use xlink:href="#empty" x="0"/><text x="-23" y="-9">Z</text>
+      <use xlink:href="#empty" x="74"/><text x="51" y="-9">X</text>
+      <use xlink:href="#empty" x="148"/><text x="125" y="-9">C</text>
+      <use xlink:href="#empty" x="222"/><text x="199" y="-9">V</text>
+      <use xlink:href="#empty" x="296"/><text x="273" y="-9">B</text>
+      <g transform="translate(370 0)">
+        <use xlink:href="#fast" stroke="#345947"/>
+        <text x="-23" y="-9" fill="#f5f2eb">N</text><circle cx="19" cy="-20" r="4" fill="#6ed3a5"/>
+        <text y="23" text-anchor="middle" font-size="14" font-weight="500" fill="#f4f1eb">176 ms</text>
+      </g>
+      <use xlink:href="#empty" x="444"/><text x="421" y="-9">M</text>
+      <use xlink:href="#empty" x="518"/><text x="495" y="-9">,</text>
+      <use xlink:href="#empty" x="592"/><text x="569" y="-9">.</text>
+      <use xlink:href="#empty" x="666"/><text x="643" y="-9">/</text>
+    </g>
+  </g>
+
+  <!-- Lines go from the first key to the second key in a word. -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M614 145Q645 216 684 222 M288 147Q150 133 89 211" stroke="#babfcb" stroke-width="2.6" opacity=".54" marker-end="url(#faint)"/>
+    <path d="M106 220Q356 249 580 144" stroke="#edb662" stroke-width="3.6" marker-end="url(#arrow)"/>
+    <circle cx="106" cy="220" r="5" fill="#edb662"/>
+  </g>
+
+  <path d="M839 109v222" stroke="#373b44" stroke-width="1.5"/>
+  <g font-size="17" fill="#c6c3be" text-anchor="middle">
+    <rect x="862" y="102" width="110" height="36" rx="9" fill="#34291e"/>
+    <text x="917" y="127" fill="#edb662" font-weight="600">本轮键对</text><text x="1026" y="127">误触 3</text>
+    <text x="969" y="160" font-size="15">仅本课 · 90 击 · 均 225 ms</text>
+    <rect x="860" y="174" width="219" height="46" rx="9" stroke="#edb662" stroke-width="2" fill="#31271c"/>
+    <rect x="860" y="231" width="219" height="46" rx="9" stroke="#363a44" fill="#20232b"/>
+    <rect x="860" y="288" width="219" height="46" rx="9" stroke="#363a44" fill="#20232b"/>
+    <text y="203" fill="#f0c17b" font-weight="600"><tspan x="901">A → I</tspan><tspan x="974">350 ms</tspan><tspan x="1045">5 次</tspan></text>
+    <text y="260"><tspan x="901">I → L</tspan><tspan x="974">284 ms</tspan><tspan x="1045">4 次</tspan></text>
+    <text y="317"><tspan x="901">R → A</tspan><tspan x="974">245 ms</tspan><tspan x="1045">3 次</tspan></text>
+  </g>
+
+  <g fill="#c6c3be" font-size="16">
+    <circle cx="47" cy="384" r="6" fill="#6ed3a5"/><text x="64" y="390">较快</text>
+    <circle cx="142" cy="384" r="6" fill="#f07484"/><text x="159" y="390">较慢</text>
+    <path d="M236 384h29" stroke="#edb662" stroke-width="2.5" marker-end="url(#arrow)"/><text x="280" y="390">选中路线</text>
+    <text x="1078" y="390" text-anchor="end">直接输入下一课首字母，恢复指法提示</text>
+  </g>
+</svg>
