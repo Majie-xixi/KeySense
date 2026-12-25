@@ -3,7 +3,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
-using System.Text;
+using KeySense.Deployment;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using KeySense.Core;
@@ -105,8 +105,7 @@ public sealed partial class GitHubUpdater : IUpdater
                 string name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
                 string url = asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() ?? "" : "";
                 long size = asset.TryGetProperty("size", out var s) && s.TryGetInt64(out var val) ? val : 0;
-                if (name.StartsWith("KeySense-", StringComparison.OrdinalIgnoreCase)
-                    && name.EndsWith("-win-x64.zip", StringComparison.OrdinalIgnoreCase))
+                if (name == $"KeySense-{NormalizeVersionText(tag)}-win-x64-layout2.zip")
                 {
                     if (!IsTrustedDownloadUrl(url))
                         throw new InvalidDataException("更新包下载地址不受信任");
@@ -135,8 +134,8 @@ public sealed partial class GitHubUpdater : IUpdater
             }
         }
 
-        if (info == null)
-            return new(false, currentVersion, null, $"发现版本 {tag}，但未找到 Windows x64 更新包");
+        if (info == null || shaUrl == null)
+            return new(false, currentVersion, null, $"版本 {tag} 需要打开发布页下载安装程序。");
 
         bool hasUpdate = IsNewer(currentVersion, tag);
         return hasUpdate
@@ -163,37 +162,41 @@ public sealed partial class GitHubUpdater : IUpdater
     [GeneratedRegex(@"^(?<hash>[0-9a-fA-F]{64})(?:\s+(?<file>.+))?$")]
     private static partial Regex ShaLineRegex();
 
-    public static string ExtractSafely(string zipPath, string extractRoot)
+    public static string ExtractSafely(string zipPath, string extractRoot, string? version = null)
     {
         string fullRoot = Path.GetFullPath(extractRoot);
         if (!fullRoot.EndsWith(Path.DirectorySeparatorChar))
             fullRoot += Path.DirectorySeparatorChar;
-        if (Directory.Exists(extractRoot)) Directory.Delete(extractRoot, true);
+        if (Directory.Exists(extractRoot)) throw new IOException("解压目录已存在。");
         Directory.CreateDirectory(extractRoot);
 
         using (var archive = ZipFile.OpenRead(zipPath))
         {
-            foreach (var entry in archive.Entries)
+            long remaining = MaxPackageBytes * 4;
+            // Extract the manifest first so an interrupted extraction can be
+            // cleaned up by hash without trusting arbitrary file names.
+            string manifest = $"Application/{version}/{Package.Manifest}";
+            foreach (var entry in archive.Entries.OrderByDescending(e => e.FullName.Replace('\\','/') == manifest))
             {
-                if (string.IsNullOrEmpty(entry.Name) && entry.FullName.EndsWith('/')) continue;
+                if (entry.Length == 0 && (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))) continue;
+                if (entry.FullName.Contains(':') || Path.IsPathRooted(entry.FullName) ||
+                    entry.FullName.Split('/', '\\').Any(p => p is "." or ".." || p.EndsWith('.') || p.EndsWith(' ')) ||
+                    (remaining -= entry.Length) < 0)
+                    throw new InvalidDataException("更新包路径或大小无效。");
                 string destination = Path.GetFullPath(Path.Combine(extractRoot, entry.FullName));
                 if (!destination.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("更新包包含非法路径，已中止解压");
+                // Never import the portable ZIP's launcher or initial version pointer.
+                string name = entry.FullName.Replace('\\','/');
+                if (version != null && (name == "KeySense.exe" || name == "Updates/current.json")) continue;
+                if (version != null && !name.StartsWith($"Application/{version}/",StringComparison.Ordinal))
+                    throw new InvalidDataException("更新包包含分层程序目录以外的文件。");
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                entry.ExtractToFile(destination, overwrite: true);
+                entry.ExtractToFile(destination, overwrite: false);
             }
         }
 
-        string directExe = Path.Combine(extractRoot, "KeySense.App.exe");
-        if (File.Exists(directExe)) return extractRoot;
-
-        foreach (var child in Directory.GetDirectories(extractRoot))
-        {
-            if (File.Exists(Path.Combine(child, "KeySense.App.exe")))
-                return child;
-        }
-
-        throw new InvalidDataException("更新包中未找到 KeySense.App.exe");
+        return extractRoot;
     }
 
     readonly SemaphoreSlim checkGate = new(1, 1);
@@ -264,9 +267,14 @@ public sealed partial class GitHubUpdater : IUpdater
         if (release.SizeBytes > MaxPackageBytes)
             throw new InvalidDataException("更新包体积异常，已中止下载");
 
-        string safeTag = string.Concat(release.Tag.Where(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_'));
-        if (string.IsNullOrEmpty(safeTag)) safeTag = "latest";
-        string staging = Path.Combine(root, "Updates", $"staging-{safeTag}-{Guid.NewGuid():N}");
+        if (!Package.IsVersion(release.Version) || !IsNewer(CurrentVersion, release.Version) ||
+            release.AssetName != $"KeySense-{release.Version}-win-x64-layout2.zip" ||
+            string.IsNullOrWhiteSpace(release.Sha256Url))
+            throw new InvalidDataException("缺少匹配的版本包或 SHA-256 校验文件。");
+        string updates = Path.Combine(root, "Updates");
+        Directory.CreateDirectory(updates);
+        Package.CheckDirectory(updates);
+        string staging = Path.Combine(updates, $"staging-{Guid.NewGuid():N}");
         Directory.CreateDirectory(staging);
 
         string zipPath = Path.Combine(staging, "package.zip");
@@ -297,7 +305,6 @@ public sealed partial class GitHubUpdater : IUpdater
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(release.Sha256Url))
             {
                 if (!IsTrustedDownloadUrl(release.Sha256Url))
                     throw new InvalidDataException("校验文件地址不受信任");
@@ -313,7 +320,12 @@ public sealed partial class GitHubUpdater : IUpdater
             }
 
             progress?.Report(0.95);
-            string appDir = ExtractSafely(zipPath, Path.Combine(staging, "extracted"));
+            string extracted = ExtractSafely(zipPath, Path.Combine(staging, "extracted"), release.Version);
+            string appDir = Path.Combine(extracted, "Application", release.Version);
+            if (!Directory.Exists(appDir))
+                throw new InvalidDataException("缺少分层程序目录。");
+            Package.Validate(appDir,release.Version);
+            File.Delete(zipPath);
             progress?.Report(1.0);
             return appDir;
         }
@@ -325,51 +337,38 @@ public sealed partial class GitHubUpdater : IUpdater
         }
     }
 
+    (DirectoryInfo Stage, string Version, Guid Id) LocateStage(string stagingDir)
+    {
+        var app = new DirectoryInfo(stagingDir);
+        string version = app.Name;
+        var stage = app.Parent?.Parent?.Parent;
+        if (stage == null || !stage.Name.StartsWith("staging-",StringComparison.Ordinal) ||
+            !Guid.TryParseExact(stage.Name[8..],"N",out var id) || !Package.IsVersion(version) ||
+            !IsNewer(CurrentVersion,version) ||
+            !app.FullName.Equals(Path.GetFullPath(Path.Combine(root,"Updates","staging-"+id.ToString("N"),
+                "extracted","Application",version)),StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("更新目录或版本不正确。");
+        return (stage,version,id);
+    }
+
+    public void Discard(string stagingDir)
+    {
+        var (stage,_,_) = LocateStage(stagingDir);
+        if (stage.Exists) Directory.Delete(stage.FullName,true);
+    }
+
     public void LaunchApplyAndRestart(string stagingDir, string targetDir, int currentPid)
     {
-        string sourceExe = Path.Combine(stagingDir, "KeySense.App.exe");
-        if (!File.Exists(sourceExe))
-            throw new InvalidDataException("待更新目录缺少 KeySense.App.exe");
-        if (!Directory.Exists(targetDir))
-            throw new DirectoryNotFoundException("当前安装目录不存在");
-        if (Directory.Exists(Path.Combine(stagingDir, "Data")) || File.Exists(Path.Combine(stagingDir, "Data")))
-            throw new InvalidDataException("更新包不能包含训练数据目录");
-
-        string updatesDir = Path.Combine(root, "Updates");
-        Directory.CreateDirectory(updatesDir);
-        string scriptPath = Path.Combine(updatesDir, $"apply-{Guid.NewGuid():N}.ps1");
-        string fullUpdates = Path.GetFullPath(updatesDir).TrimEnd(Path.DirectorySeparatorChar);
-        string fullStaging = Path.GetFullPath(stagingDir).TrimEnd(Path.DirectorySeparatorChar);
-        string? cleanupRoot = null;
-        if (fullStaging.StartsWith(fullUpdates + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        var (_,version,id) = LocateStage(stagingDir);
+        if (!Path.GetFullPath(targetDir).Equals(Path.GetFullPath(root),StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("更新目标不正确。");
+        var launcher = Path.Combine(targetDir,"KeySense.exe");
+        if (!File.Exists(launcher) || !File.Exists(Path.Combine(targetDir,"Updates","current.json")))
+            throw new InvalidDataException("请使用新版安装程序完成升级。");
+        using var process = Process.Start(new ProcessStartInfo(launcher)
         {
-            string relative = Path.GetRelativePath(fullUpdates, fullStaging);
-            string topSegment = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
-            if (topSegment.StartsWith("staging-", StringComparison.Ordinal))
-                cleanupRoot = Path.Combine(fullUpdates, topSegment);
-        }
-
-        if (cleanupRoot == null) throw new InvalidDataException("更新目录不在暂存区");
-        static string PsQuote(string s) => "'" + s.Replace("'", "''") + "'";
-        string script = $$"""
-            $ErrorActionPreference = 'Stop'
-            $targetPid = {{currentPid}}
-            $src = {{PsQuote(Path.GetFullPath(stagingDir))}}
-            $dst = {{PsQuote(Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar))}}
-            $cleanup = {{PsQuote(Path.GetFullPath(cleanupRoot))}}
-            $self = {{PsQuote(Path.GetFullPath(scriptPath))}}
-
-            """;
-        using var reader = new StreamReader(typeof(GitHubUpdater).Assembly.GetManifestResourceStream("ApplyUpdate.ps1")!);
-        script += Environment.NewLine + reader.ReadToEnd();
-
-        File.WriteAllText(scriptPath, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = "powershell.exe",
-            Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{scriptPath}\"",
-            UseShellExecute = false,
-            CreateNoWindow = true
-        });
+            UseShellExecute = false, WorkingDirectory = targetDir,
+            ArgumentList = { "--apply", currentPid.ToString(), version, id.ToString("N") }
+        }) ?? throw new IOException("无法启动更新程序。");
     }
 }

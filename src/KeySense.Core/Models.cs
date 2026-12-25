@@ -128,5 +128,6 @@ public interface IUpdater
     string ReleasesPageUrl {get;}
     Task<UpdateCheckResult> CheckAsync(CancellationToken ct=default);
     Task<string> DownloadAndVerifyAsync(ReleaseInfo release,IProgress<double>? progress=null,CancellationToken ct=default);
+    void Discard(string stagingDir);
     void LaunchApplyAndRestart(string stagingDir,string targetDir,int currentPid);
 }

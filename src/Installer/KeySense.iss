@@ -1,8 +1,8 @@
 #ifndef ReleaseVersion
   #error ReleaseVersion is required
 #endif
-#define Payload "..\..\dist\KeySense-" + ReleaseVersion + "-win-x64"
-#define AppExe "KeySense.App.exe"
+#define Payload "..\..\dist\KeySense-" + ReleaseVersion + "-win-x64-layout2"
+#define AppExe "KeySense.exe"
 
 [Setup]
 AppId={{ACB587FC-72D9-4DCA-A9F5-320F1D30A63B}
@@ -25,6 +25,7 @@ Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=no
+AppMutex=Local\KeySense-Running,Local\KeySense-Deployment
 RestartApplications=no
 ChangesAssociations=no
 
@@ -53,7 +54,7 @@ WizardPreparing=正在准备
 WizardInstalling=正在安装
 InstallingLabel=正在安装 [name]，请稍候。
 FinishedHeadingLabel=[name] 安装完成
-FinishedLabel=可以从开始菜单启动 [name]。请先正常退出旧版，以便首次启动时迁移训练记录。
+FinishedLabel=可以从开始菜单启动 [name]。训练数据独立于程序版本保存。
 ClickFinish=点击“完成”退出。
 ConfirmUninstall=卸载 %1？训练记录和 AI 文件会保留。
 UninstalledAll=已卸载 %1，数据已保留。
@@ -62,23 +63,50 @@ UninstalledAll=已卸载 %1，数据已保留。
 Name: "desktopicon"; Description: "创建桌面快捷方式"
 
 [Files]
-Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
+Source: "{#Payload}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Payload}\Application\{#ReleaseVersion}\*"; DestDir: "{app}\Application\{#ReleaseVersion}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
 
 [INI]
 Filename: "{app}\KeySense.install.ini"; Section: "Install"; Key: "Data"; String: "Data"
 
+[UninstallRun]
+Filename: "{app}\{#AppExe}"; Parameters: "--uninstall"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "RemoveVersionedApps"
+
 [UninstallDelete]
 Type: files; Name: "{app}\KeySense.install.ini"
+Type: dirifempty; Name: "{app}\Updates"
+Type: dirifempty; Name: "{app}\Application"
 
 [Icons]
-Name: "{userprograms}\KeySense"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
-Name: "{userdesktop}\KeySense"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{userprograms}\KeySense"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; AppUserModelID: "KeySense.Desktop"
+Name: "{userdesktop}\KeySense"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; AppUserModelID: "KeySense.Desktop"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExe}"; Parameters: "--prepare-data"; Flags: runhidden waituntilterminated
-Filename: "{app}\{#AppExe}"; Description: "启动 KeySense"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "启动 KeySense"; Flags: nowait postinstall skipifsilent; Check: ActivationSucceeded
 
 [Code]
+var
+  Activated: Boolean;
+
+function ActivationSucceeded: Boolean;
+begin
+  Result := Activated;
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  Result := 0;
+  if not Activated then Result := 42;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and (not Activated) then begin
+    WizardForm.FinishedHeadingLabel.Caption := '未能启用新版 KeySense';
+    WizardForm.FinishedLabel.Caption := '请正常退出旧版，检查训练库和安装目录后重新运行安装程序。';
+  end;
+end;
+
 function GetDriveType(Path: String): Integer;
   external 'GetDriveTypeW@kernel32.dll stdcall';
 
@@ -103,6 +131,7 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Filename: String;
   Installed, Incoming: Int64;
+  ExitCode: Integer;
 begin
   Filename := ExpandConstant('{app}');
   while Length(Filename) > 3 do begin
@@ -112,8 +141,31 @@ begin
     end;
     Filename := ExtractFileDir(Filename);
   end;
-  Filename := ExpandConstant('{app}\{#AppExe}');
-  if GetPackedVersion(Filename, Installed) and
-     StrToVersion('{#ReleaseVersion}.0', Incoming) and (Installed > Incoming) then
+  StrToVersion('{#ReleaseVersion}.0', Incoming);
+  Filename := ExpandConstant('{app}\KeySense.App.exe');
+  if GetPackedVersion(Filename, Installed) and (Installed > Incoming) then begin
     Result := '已安装更高版本的 KeySense。';
+    exit;
+  end;
+  Filename := ExpandConstant('{app}\{#AppExe}');
+  if FileExists(Filename) then begin
+    if GetPackedVersion(Filename, Installed) and (Installed > Incoming) then begin
+      Result := '已安装更高版本的 KeySense。';
+      exit;
+    end;
+    if FileExists(ExpandConstant('{app}\Updates\current.json')) then begin
+      if not Exec(Filename, '--can-install {#ReleaseVersion}', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then
+        Result := '无法确认版本或已安装更高版本的 KeySense。';
+    end;
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ExitCode: Integer;
+begin
+  if CurStep = ssPostInstall then begin
+    Activated := Exec(ExpandConstant('{app}\{#AppExe}'), '--install {#ReleaseVersion}', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ExitCode) and (ExitCode = 0);
+    if not Activated then Log('Activation failed. Check the training directory and close previous versions.');
+  end;
 end;

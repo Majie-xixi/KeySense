@@ -41,13 +41,10 @@ jobs:
       - name: Publish Windows x64 self-contained package
         shell: pwsh
         run: |
-          $v = "${{ steps.meta.outputs.version }}"
-          $dir = "dist/KeySense-$v-win-x64"
-          $zip = "dist/KeySense-$v-win-x64.zip"
-          dotnet publish src/KeySense.App/KeySense.App.csproj -c Release -r win-x64 --self-contained true -m:1 -o $dir
-          Compress-Archive -Path $dir -DestinationPath $zip -Force
-          $hash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  KeySense-$v-win-x64.zip" | Set-Content -Path "$zip.sha256" -NoNewline
+          ./src/Installer/Publish.ps1
+          ./tests/Deployment.ps1
+          $env:KEYSENSE_TEST_ZIP = (Get-Item dist/*-win-x64-layout2.zip).FullName
+          dotnet test tests/KeySense.Tests -c Release --no-build --filter PublishedPackageCanBeDownloadedAndVerifiedOffline
 
       - name: Build per-user Windows installer
         shell: pwsh

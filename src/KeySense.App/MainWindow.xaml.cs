@@ -66,7 +66,11 @@ public partial class MainWindow : Window
         BuildKeyboard();
         InitializeStreamView();
         ApplyTheme();
-        SourceInitialized += (_, _) => UpdateWindowFrame();
+        SourceInitialized += (_, _) =>
+        {
+            UpdateWindowFrame();
+            TaskbarIdentity.Attach(new WindowInteropHelper(this).Handle);
+        };
         StateChanged += (_, _) => UpdateChromeState();
         DataObject.AddPastingHandler(this, (_, args) => { args.CancelCommand(); RejectBatch(); });
         vm.PropertyChanged += (_, _) => Render();
@@ -400,7 +404,7 @@ public partial class MainWindow : Window
         string chosen = dialog.FolderName;
         try
         {
-            KeySense.Infrastructure.DataLocation.ValidateTarget(Trainer.DirectoryPath, chosen, AppContext.BaseDirectory);
+            KeySense.Infrastructure.DataLocation.ValidateTarget(Trainer.DirectoryPath, chosen, KeySense.Infrastructure.InstallLayout.Root);
             bool useExisting = KeySense.Infrastructure.DataLocation.HasExistingDatabase(chosen);
             if (useExisting)
             {
@@ -416,11 +420,13 @@ public partial class MainWindow : Window
                 MessageBox.Show("当前训练记录尚未保存，请先重试保存后再迁移数据目录。", "KeySense");
                 return;
             }
-            KeySense.Infrastructure.DataLocation.Migrate(Trainer.DirectoryPath, chosen, useExisting, appDir: AppContext.BaseDirectory);
+            KeySense.Infrastructure.DataLocation.Migrate(Trainer.DirectoryPath, chosen, useExisting, appDir: KeySense.Infrastructure.InstallLayout.Root);
             MessageBox.Show(
                 $"数据目录已切换至：\n{chosen}\n\n应用将自动重启生效。\n（原目录文件已保留作为备份，确认无误后可自行清理。）",
                 "KeySense");
-            if (Environment.ProcessPath is string exe && System.IO.File.Exists(exe))
+            string launcher = System.IO.Path.Combine(KeySense.Infrastructure.InstallLayout.Root,"KeySense.exe");
+            var exe = System.IO.File.Exists(launcher) ? launcher : Environment.ProcessPath;
+            if (exe != null && System.IO.File.Exists(exe))
                 Process.Start(new ProcessStartInfo(exe, "--restart") { UseShellExecute = false });
             closing = true;
             timer.Stop();
@@ -503,6 +509,7 @@ public partial class MainWindow : Window
         UpdateProgressFill.Width = 0;
         UpdateStatus.Foreground = theme.Secondary;
         UpdateStatus.Text = "正在下载安装包…";
+        string? stagedDir = null;
         try
         {
             double barMax = UpdateProgressBox.ActualWidth > 0 ? UpdateProgressBox.ActualWidth : 468;
@@ -512,7 +519,9 @@ public partial class MainWindow : Window
                 UpdateStatus.Text = ratio < 0.88 ? $"正在下载安装包…  {ratio / 0.88:P0}" :
                     ratio < 0.96 ? "正在校验 SHA-256 并解压…" : "校验通过，准备重启应用…";
             });
-            string stagedDir = await updater.DownloadAndVerifyAsync(release, progress, updateCts.Token);
+            var cancellation = updateCts.Token;
+            stagedDir = await updater.DownloadAndVerifyAsync(release, progress, cancellation);
+            cancellation.ThrowIfCancellationRequested();
             if (Trainer.IsTest) await Send("Test");
             await Send("End");
             if (Trainer.Unsaved)
@@ -521,7 +530,9 @@ public partial class MainWindow : Window
                 UpdateStatus.Text = "当前训练记录尚未保存，请先重试保存后再更新";
                 return;
             }
-            updater.LaunchApplyAndRestart(stagedDir, AppContext.BaseDirectory, Environment.ProcessId);
+            cancellation.ThrowIfCancellationRequested();
+            updater.LaunchApplyAndRestart(stagedDir, KeySense.Infrastructure.InstallLayout.Root, Environment.ProcessId);
+            stagedDir = null;
             closing = true;
             timer.Stop();
             Close();
@@ -537,6 +548,11 @@ public partial class MainWindow : Window
         }
         finally
         {
+            if (stagedDir != null)
+            {
+                try { updater.Discard(stagedDir); }
+                catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { }
+            }
             updating = false;
             UpdateInstall.IsEnabled = true;
             UpdateRecheck.IsEnabled = true;
@@ -976,6 +992,7 @@ public partial class MainWindow : Window
     {
         try
         {
+            TaskbarIdentity.Verify(new WindowInteropHelper(this).Handle);
             if (!Welcome.IsVisible || StartLevel.Items.Count != 21) throw new InvalidOperationException();
             void Capture(string preview)
             {

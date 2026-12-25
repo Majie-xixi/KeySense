@@ -2,7 +2,7 @@
 
 **一款在 Windows 上离线运行的英文盲打练习工具。** 从六个字母和熟悉的英文词开始，逐步练到全键盘。每轮结束，虚拟键盘会显示哪些键按得慢、哪两个键之间容易停顿，以及想按哪个键时常按错。
 
-[下载 Windows x64 版](https://github.com/Majie-xixi/KeySense/releases/latest) · [v0.11.0 更新记录](CHANGELOG.md) · [快速开始](#快速开始) · [从源码运行](#从源码运行)
+[下载 Windows x64 版](https://github.com/Majie-xixi/KeySense/releases/latest) · [更新记录](CHANGELOG.md) · [快速开始](#快速开始) · [从源码运行](#从源码运行)
 
 ![浅色渐进训练示意图。整课分三行静止显示，前五个词已完成，虚拟键盘高亮下一键 L。](docs/images/progressive.svg)
 
@@ -17,11 +17,11 @@
 
 ## 快速开始
 
-1. 在 [Releases](https://github.com/Majie-xixi/KeySense/releases/latest) 下载 `KeySense-版本号-Setup-win-x64.exe`，关闭旧版后双击安装。也可以下载 `KeySense-版本号-win-x64.zip`，解压后运行 `KeySense.App.exe`。两种包都自带运行环境。
+1. 在 [Releases](https://github.com/Majie-xixi/KeySense/releases/latest) 下载 `KeySense-版本号-Setup-win-x64.exe`，关闭旧版后双击安装。v0.12.0 起也可以将 `KeySense-版本号-win-x64-layout2.zip` 解压到空目录，双击根目录中的 `KeySense.exe`。主程序自带 .NET 10，启动器使用 Windows 的 .NET Framework 4.8。
 2. 切换到英文输入法。第一次打开时选「从六键开始」，也可以选择已经练到的位置，或选「先练全键」。
 3. 跟着屏幕上的词输入。看到中点 `·` 就按空格，换行前的中点也要敲。末词没有中点时，最后一个字母敲对就换课。
 
-已有版本可在右下角点击「检查更新」。多个版本共享训练库，请先退出旧版再启动新版。
+**从 v0.7～v0.11 升级到分层版时，请先退出旧版，下载 Setup 并选择原安装目录覆盖安装一次。** 旧版可能提示找不到 Windows x64 更新包，点击「打开发布页」即可下载。请保留原 Data 和自定义训练库，避免把新版 ZIP 直接解压到旧目录。分层版后续可以继续点击「检查更新」。
 
 ## 选哪种训练
 
@@ -111,7 +111,7 @@ E N I A R L  →  T O S U D Y C G H P M K B W F V Z X Q J
 
 - **测试模式** 在内存中运行。退出后回到之前的正式界面，必要时按 Esc 继续。进入测试前已经产生的正式训练记录会保留。
 - **AI 分析报告** 在本机生成，可预览和复制今天、近 7 天或近 30 天的报告。应用不会自动发送给外部 AI。报告写入 `Reports/`，弱点摘要写入 `AI/weaknesses.json`，分月日志保存在 `Logs/training/`。
-- **检查更新** 由用户主动触发。应用查询 GitHub Releases，下载更新包后校验 SHA-256，再替换程序并重启。替换失败时尝试回滚，日志保存在 `Updates/update.log`。
+- **检查更新** 由用户主动触发。分层版校验 ZIP 的 SHA-256 和文件清单，将新版放入独立的 `Application/版本号` 目录。新版打开训练库和主窗口后才切换默认版本，启动验证失败时尝试重启旧版。安装根目录的 `Updates/update.log` 记录切换结果。回退程序不会撤销训练记录或数据库变更。详见[安装与更新说明](docs/安装与更新.md)。
 
 请勿将训练库、个人配置、报告、截图或备份提交到仓库。分享程序时请使用发布页上的原始安装包或 ZIP。
 
@@ -186,10 +186,12 @@ dotnet run --project src/KeySense.App/KeySense.App.csproj -c Release
 ```powershell
 [xml]$props = Get-Content Directory.Build.props
 $v = $props.Project.PropertyGroup.Version
-$out = "dist/KeySense-$v-win-x64"
-dotnet publish src/KeySense.App/KeySense.App.csproj -c Release -r win-x64 --self-contained true -o $out
-if ($LASTEXITCODE -ne 0) { throw "发布构建失败" }
-$smoke = Start-Process -FilePath "$out/KeySense.App.exe" -ArgumentList "--smoke" -WindowStyle Hidden -Wait -PassThru
+$out = "dist/KeySense-$v-win-x64-layout2"
+./src/Installer/Publish.ps1
+./tests/Deployment.ps1
+$env:KEYSENSE_TEST_ZIP = (Get-Item "$out.zip").FullName
+dotnet test KeySense.slnx -c Release -m:1
+$smoke = Start-Process -FilePath "$out/KeySense.exe" -ArgumentList "--smoke" -WindowStyle Hidden -Wait -PassThru
 if ($smoke.ExitCode -ne 0) { throw "冒烟测试失败" }
 ./src/Installer/Build.ps1
 ```

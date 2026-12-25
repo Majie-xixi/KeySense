@@ -13,6 +13,7 @@ internal sealed class SingleInstance : IDisposable
     static readonly string Name = @"Local\KeySense-" + WindowsIdentity.GetCurrent().User!.Value;
     readonly EventWaitHandle activate = new(false, EventResetMode.AutoReset, Name + "-activate");
     readonly Mutex gate = new(false, Name + "-gate");
+    readonly Mutex running = new(false, @"Local\KeySense-Running");
     readonly MemoryMappedFile owner = MemoryMappedFile.CreateOrOpen(Name + "-owner", sizeof(int));
     RegisteredWaitHandle? listener;
     bool acquired;
@@ -49,6 +50,7 @@ internal sealed class SingleInstance : IDisposable
         listener?.Unregister(null);
         if (acquired) gate.ReleaseMutex();
         gate.Dispose();
+        running.Dispose();
         activate.Dispose();
         owner.Dispose();
     }

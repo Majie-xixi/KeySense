@@ -3,5 +3,6 @@
   <Project Path="src/KeySense.Engine/KeySense.Engine.csproj" />
   <Project Path="src/KeySense.Infrastructure/KeySense.Infrastructure.csproj" />
   <Project Path="src/KeySense.App/KeySense.App.csproj" />
+  <Project Path="src/KeySense.Launcher/KeySense.Launcher.csproj" />
   <Project Path="tests/KeySense.Tests/KeySense.Tests.csproj" />
 </Solution>
