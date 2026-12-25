@@ -641,10 +641,29 @@
      </Border>
     </Grid>
 
-    <Grid Name="ClassicGuide" VerticalAlignment="Center" Margin="0,128,0,0" MaxWidth="880">
+    <Grid Name="ClassicGuide" VerticalAlignment="Center" Margin="0,128,0,0" MaxWidth="880"
+          Grid.IsSharedSizeScope="True">
+     <!-- Mirror the counter while typing. The left-aligned result can use the extra space. -->
+     <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto" SharedSizeGroup="CounterSpace"/>
+      <ColumnDefinition Width="*"/>
+      <ColumnDefinition Width="Auto" SharedSizeGroup="CounterSpace"/>
+     </Grid.ColumnDefinitions>
      <TextBlock Name="Guide" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                HorizontalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}"/>
-     <TextBlock Name="Count" FontSize="12"
+                HorizontalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}">
+      <TextBlock.Style>
+       <Style TargetType="TextBlock">
+        <Setter Property="Grid.Column" Value="1"/>
+        <Style.Triggers>
+         <Trigger Property="HorizontalAlignment" Value="Left">
+          <Setter Property="Grid.Column" Value="0"/>
+          <Setter Property="Grid.ColumnSpan" Value="2"/>
+         </Trigger>
+        </Style.Triggers>
+       </Style>
+      </TextBlock.Style>
+     </TextBlock>
+     <TextBlock Name="Count" Grid.Column="2" FontSize="12" Margin="12,0,22,0"
                 FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
                 HorizontalAlignment="Right" Foreground="{DynamicResource MutedBrush}"/>
     </Grid>

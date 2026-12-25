@@ -653,19 +653,9 @@ public partial class MainWindow : Window
         bool wrong = s.WrongKey != null;
         Prompt.FontSize = lesson.Drill ? 34 : 26;
         int start = Math.Max(0, s.Index - 1), size = 0;
-        bool renderedActiveSpace = false;
         for (int i = start; i < words.Length; i++)
         {
             if (size + words[i].Length > (lesson.Drill ? 76 : 92) && i > s.Index) break;
-            if (i != start)
-            {
-                if (i - 1 == s.Index && s.ExpectingSpace)
-                {
-                    Prompt.Inlines.Add(new Run(" ") { Background = wrong ? theme.Error : theme.Accent });
-                    renderedActiveSpace = true;
-                }
-                else Prompt.Inlines.Add(" ");
-            }
             for (int p = 0; p < words[i].Length; p++)
             {
                 bool current = i == s.Index && p == target && !s.ExpectingSpace;
@@ -678,10 +668,19 @@ public partial class MainWindow : Window
                 };
                 Prompt.Inlines.Add(run);
             }
+            if (i < words.Length - 1 || lesson.TrailingSpace)
+            {
+                bool activeSpace = i == s.Index && s.ExpectingSpace;
+                Prompt.Inlines.Add(new Run("·")
+                {
+                    Foreground = activeSpace ? (wrong ? theme.Error : theme.AccentInk) :
+                        i < s.Index ? theme.Correct : theme.Muted,
+                    Background = activeSpace ? (wrong ? theme.ErrorBg : theme.Accent) : Brushes.Transparent
+                });
+                Prompt.Inlines.Add(new Run("\u200B"));
+            }
             size += words[i].Length + 1;
         }
-        if (s.ExpectingSpace && !renderedActiveSpace)
-            Prompt.Inlines.Add(new Run(" ") { Background = wrong ? theme.Error : theme.Accent });
         ShowFingering(s, target, Guide);
     }
 
@@ -1283,6 +1282,14 @@ public partial class MainWindow : Window
             languages.SelectedValue = "en-US";
             if (!Guide.Text.Contains("Retest") || !Prompt.Text.Contains("Round complete") || !ReviewDeck.IsVisible)
                 throw new InvalidOperationException("Completed round did not switch languages");
+            // A long translated summary must stop before the word counter.
+            string summary = Guide.Text;
+            Guide.Text = string.Join(" ", Enumerable.Repeat(summary, 3));
+            UpdateLayout();
+            if (Count.ActualWidth <= 0 || Guide.ActualWidth <= 0 ||
+                Guide.TranslatePoint(new Point(Guide.ActualWidth, 0), Count).X > -8)
+                throw new InvalidOperationException("Round summary overlaps the word counter");
+            Guide.Text = summary;
             languages.SelectedValue = "zh-CN";
             await Send("Enter");
             if (!GuideDeck.IsVisible || ReviewDeck.IsVisible) throw new InvalidOperationException("下一轮未恢复指法提示");

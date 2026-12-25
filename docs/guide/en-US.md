@@ -4,7 +4,7 @@
 
 [← Back to overview](../../README.en.md)　 / 　<a href="zh-CN.md">简体中文</a>　·　<strong>English</strong>　·　<a href="ja-JP.md">日本語</a>
 
-This guide covers v0.14.0. Finger guides require v0.13.0 or later. The English interface requires v0.14.0 or later.
+This guide covers v0.14.1. Finger guides require v0.13.0 or later. The English interface requires v0.14.0 or later.
 
 **Getting started**　[Installation](#install) · [First lesson](#start) · [Finger guide](#fingers)
 
@@ -64,6 +64,8 @@ The **focus key** at the top is the letter you practice most in the lesson. The 
 <a id="modes"></a>
 
 ## Practice modes
+
+In every mode, press Space when the middle dot `·` lights up, even at the end of a line. If the unlock requirements are cut off after a fingering round, hover over them to read the full message.
 
 | Mode | Best for | Continue with |
 | --- | --- | --- |

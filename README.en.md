@@ -79,7 +79,7 @@ Open **History → Key analysis** to review Speed, Errors, Pairs, Slips, Finger 
 | --- | --- | --- |
 | **Progressive** | Beginners & rebuilding clean touch typing | Starts with 6 keys using real words; auto-unlocks & schedules review |
 | **All keys** | Refining full-keyboard fluency & speed | Covers all 26 letters while surfacing slow pairs & slips |
-| **Fingering** | Reinforcing home-row anchors & reaches | Starts from F / J in 6-keystroke drills with fresh review sets |
+| **Fingering** | Build home-row accuracy and reach | Start with F and J in groups of six. Press Space at each highlighted `·`, then retest with new groups |
 | **Words** | Building word-by-word rhythm | Round-based English word practice and review |
 | **Import** | Custom targets or AI-designed plans | Load local JSON plans for targeted keys, bigrams, or sentences |
 
