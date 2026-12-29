@@ -4,7 +4,7 @@
 
 [← Back to overview](../../README.en.md)　 / 　<a href="zh-CN.md">简体中文</a>　·　<strong>English</strong>　·　<a href="ja-JP.md">日本語</a>
 
-This guide covers v0.14.1. Finger guides require v0.13.0 or later. The English interface requires v0.14.0 or later.
+This guide covers v0.15.0. Finger guides require v0.13.0 or later. The English interface requires v0.14.0 or later.
 
 **Getting started**　[Installation](#install) · [First lesson](#start) · [Finger guide](#fingers)
 
@@ -139,6 +139,12 @@ Open **History → Key analysis** to select **Last lesson**, today, the last 7 d
 </details>
 
 <a id="data"></a>
+
+### Same-finger drills
+
+KeySense checks the last 10 regular rounds locally for repeated mix-ups between two or three keys assigned to the same finger on a standard QWERTY keyboard. It cannot detect which finger you actually used. Look for a suggestion in the Progressive or Continuous summary, or open keyboard analysis to see the counts. Press Enter after the drill to return to your previous mode.
+
+Review intervals range from 1 to 7 days. Regular practice determines whether a suggestion stays active. Drills and interrupted rounds are excluded from the mix-up rate.
 
 ## Backups and privacy
 

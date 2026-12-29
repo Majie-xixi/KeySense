@@ -158,6 +158,7 @@ public partial class MainWindow
 
     void RenderSummary(LiveStats live)
     {
+        UpdateFingerAdvice();
         var sum = live.LastSummary;
         string label = live.Endless ? T("period.group") : T("period.lesson");
         SpeedLabel.Text = label + " WPM";
@@ -227,7 +228,7 @@ public partial class MainWindow
             RenderSummary(live);
             RenderRibbon(live.Baseline, s.Lesson.Focus);
         }
-        WeakPractice.IsEnabled = !Trainer.Saving && !Trainer.Unsaved;
+        FingerSuggestion.IsEnabled = WeakPractice.IsEnabled = !Trainer.Saving && !Trainer.Unsaved;
         EndlessToggle.Content = live.Endless ? T("endless.on") : T("endless.off");
         EndRun.Content = live.Endless ? T("endless.end") : T("course.end");
         if (!Trainer.Saving && Trainer.Notice == "" && !Trainer.IsTest)

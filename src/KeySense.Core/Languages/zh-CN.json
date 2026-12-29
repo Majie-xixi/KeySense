@@ -2,6 +2,13 @@
   "code": "zh-CN",
   "name": "简体中文",
   "strings": {
+    "fingerCoach.short": "同指纠错  {0}",
+    "fingerCoach.title": "同指纠错 · {0}  {1}",
+    "fingerCoach.detail": "最近 {0} 轮日常练习中有 {1} 轮按混。相关键共按 {3} 次，混淆 {2} 次（{4}）。",
+    "fingerCoach.after": " 上次专项后，日常练习中混淆 {0}/{1} 次。",
+    "fingerCoach.date": " 建议 {0} 复习。",
+    "fingerCoach.due": " 今天可以复习。",
+    "fingerCoach.reason": "同指纠错 · {0} · 先求准确，再提速",
     "action.back": "返回  Esc",
     "action.cancel": "取消",
     "action.dismiss": "关闭  Esc",

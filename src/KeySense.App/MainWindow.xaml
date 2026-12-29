@@ -629,6 +629,9 @@
       <DockPanel VerticalAlignment="Center">
        <Button Name="SummaryAnalysis" DockPanel.Dock="Right" Style="{StaticResource ActionGhost}"
                Tag="Analysis" Content="{DynamicResource Lang.analysis.title}" Padding="10,5" FontSize="12"/>
+       <Button Name="FingerSuggestion" DockPanel.Dock="Right" Tag="FingerDrill" Visibility="Collapsed"
+               Background="{DynamicResource AccentSoftBrush}" Foreground="{DynamicResource AccentBrush}"
+               FontWeight="SemiBold" FontSize="12" Padding="10,4" Margin="0,0,4,0"/>
        <Button Name="WeakPractice" DockPanel.Dock="Right" Tag="WeakPractice"
                Background="{DynamicResource AccentSoftBrush}"
                Foreground="{DynamicResource AccentBrush}"
@@ -868,6 +871,18 @@
                    FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
                    Foreground="{DynamicResource SecondaryBrush}"/>
        </DockPanel>
+       <Border Name="FingerCard" Visibility="Collapsed" Background="{DynamicResource AccentSoftBrush}"
+               CornerRadius="9" Padding="14,10" Margin="0,12,0,0">
+        <DockPanel>
+         <Button Name="FingerStart" Tag="FingerDrill" DockPanel.Dock="Right" VerticalAlignment="Center"
+                 Content="{DynamicResource Lang.drill.start}" Padding="12,6" Margin="12,0,0,0"/>
+         <StackPanel>
+          <TextBlock Name="FingerHeading" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+          <TextBlock Name="FingerEvidence" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="12.5"
+                     Foreground="{DynamicResource SecondaryBrush}"/>
+         </StackPanel>
+        </DockPanel>
+       </Border>
        <Border Background="{DynamicResource BgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
                BorderThickness="1" CornerRadius="9" Padding="3" Margin="0,12,0,10" HorizontalAlignment="Left">
         <WrapPanel Name="Layers"/>

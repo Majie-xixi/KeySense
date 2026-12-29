@@ -276,6 +276,21 @@ public partial class MainWindow : Window
                 SetHistoryPage(true);
                 Overlay.Visibility = Visibility.Visible;
                 return;
+            case "FingerDrill":
+                if (((Button)sender).CommandParameter is not string drill || Trainer.Saving || Trainer.Unsaved) return;
+                async Task BeginFingerDrill()
+                {
+                    Overlay.Visibility = Visibility.Collapsed;
+                    await Send(drill);
+                }
+                if (model.State.Result == null && !Trainer.NeedsStart && model.State.Live?.Started != false)
+                {
+                    await Send("Pause");
+                    ShowDialog(FingerHeading.Text, FingerEvidence.Text + "\n" + T("drill.help"),
+                        T("drill.start"), BeginFingerDrill);
+                }
+                else await BeginFingerDrill();
+                return;
             case "RunTarget":
                 var target = layer == Layer.Slips ? selectedKeys[..1] : selectedKeys;
                 async Task BeginTarget()
@@ -1305,6 +1320,28 @@ public partial class MainWindow : Window
             if (!ReportPreview.Text.StartsWith("# KeySense · Last 30 days") || !ReportPreview.Text.Contains("## Drills")
                 || Trainer.History.Count != 3 || !Trainer.History.Any(r => r.Mode == "指法"))
                 throw new InvalidOperationException("Localized report lost an original mode ID");
+            for (int round = 0; round < 4; round++)
+            {
+                await Send("指法");
+                foreach (char c in model.State.Lesson.Text)
+                {
+                    clock.Milliseconds += 160;
+                    if (c == 'f') await Send("g");
+                    await Send(c.ToString());
+                }
+            }
+            await Send("连续");
+            if (!FingerSuggestion.IsVisible) throw new InvalidOperationException("Missing same-finger suggestion");
+            SummaryAnalysis.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            UpdateLayout();
+            if (!FingerCard.IsVisible || !FingerHeading.Text.Contains("F · G"))
+                throw new InvalidOperationException($"Missing same-finger evidence {FingerCard.IsVisible} {FingerHeading.Text}");
+            FingerStart.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (model.State.Lesson.MaterialId != "finger:fg") throw new InvalidOperationException("Wrong drill");
+            foreach (char c in model.State.Lesson.Text) await Send(c.ToString());
+            await Send("Enter");
+            if (model.State.Lesson.Mode != "连续" || FingerSuggestion.IsVisible)
+                throw new InvalidOperationException("Same-finger cooldown failed");
             Application.Current.Shutdown(0);
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); Application.Current.Shutdown(2); }

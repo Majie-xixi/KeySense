@@ -2,6 +2,13 @@
   "code": "en-US",
   "name": "English",
   "strings": {
+    "fingerCoach.short": "Drill  {0}",
+    "fingerCoach.title": "Same-finger drill · {0}  {1}",
+    "fingerCoach.detail": "Mix-ups in {1} of the last {0} regular rounds. These keys were confused {2} times in {3} attempts ({4}).",
+    "fingerCoach.after": " Since the last drill, {0} mix-ups in {1} regular attempts.",
+    "fingerCoach.date": " Review on {0}.",
+    "fingerCoach.due": " Review due.",
+    "fingerCoach.reason": "Same-finger drill · {0} · Accuracy first",
     "action.back": "Back  Esc",
     "action.cancel": "Cancel",
     "action.dismiss": "Close  Esc",

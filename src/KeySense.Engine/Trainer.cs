@@ -132,7 +132,12 @@ public sealed class Trainer : ITrainer
             return;
         }
         Lesson? practice=null;
-        if(action.StartsWith("Practice:",StringComparison.Ordinal))
+        if(action.StartsWith("Finger:",StringComparison.Ordinal))
+        {
+            practice=FingerCoach.Practice(action[7..],random);
+            action="专项";
+        }
+        else if(action.StartsWith("Practice:",StringComparison.Ordinal))
         {
             practice=TypingAnalysis.Practice(action[9..],random);
             action="专项";

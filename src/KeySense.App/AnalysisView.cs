@@ -32,8 +32,28 @@ public partial class MainWindow
         if(analysis) LoadAnalysis();
     }
 
+    void UpdateFingerAdvice()
+    {
+        var advice = Trainer.IsTest ? null : FingerCoach.Recommend(Trainer.History, DateTime.Today);
+        FingerCard.Visibility = Show(advice != null);
+        FingerSuggestion.Visibility = Show(advice != null && !(advice.ReviewOn > DateTime.Today));
+        if (advice == null) return;
+        FingerStart.CommandParameter = FingerSuggestion.CommandParameter = "Finger:" + advice.Keys;
+        FingerSuggestion.Content = T("fingerCoach.short", advice.Label);
+        FingerHeading.Text = T("fingerCoach.title", AssignedFinger(advice.Keys[0]), advice.Label);
+        string detail = T("fingerCoach.detail", advice.Lessons, advice.Affected, advice.Errors,
+            advice.Attempts, Rate(advice.Rate));
+        if (advice.SinceAttempts > 0)
+            detail += T("fingerCoach.after", advice.SinceErrors, advice.SinceAttempts);
+        if (advice.ReviewOn is DateTime date)
+            detail += date > DateTime.Today ? T("fingerCoach.date", date.ToString("MM/dd")) : T("fingerCoach.due");
+        FingerEvidence.Text = detail;
+        FingerSuggestion.ToolTip = FingerHeading.Text + "\n" + detail;
+    }
+
     void LoadAnalysis(bool preserveView = false)
     {
+        UpdateFingerAdvice();
         if(days==0)
         {
             var valid=Trainer.History.Where(r=>r.InputModel==InteractionModels.CharBlock && !r.Interrupted && r.Keys.Count>0).Take(2).ToArray();
