@@ -40,6 +40,11 @@ public class FingerCoachTests
     {
         Round[] rows = [Sample("ec", 'd'), Sample("ec", 'd'), Sample("ec", 'd')];
         Assert.Equal("edc", Advice(rows)!.Keys);
+        Assert.Null(FingerCoach.Recommend(rows, DateTime.Today, "eniarltosud"));
+        Round[] withLockedThird = [Sample("eec", 'd'), Sample("eec", 'd'), Sample("ec", 'd')];
+        Assert.Equal("edc", Advice(withLockedThird)!.Keys);
+        Assert.Equal("ed", FingerCoach.Recommend(withLockedThird, DateTime.Today, "eniarltosud")!.Keys);
+        Assert.Null(FingerCoach.Recommend(withLockedThird, DateTime.Today, "eniarl"));
         Assert.Null(Advice([Sample(""), Sample(""), Sample(""), .. rows]));
         Assert.Null(FingerCoach.Recommend(Enumerable.Range(0,10).Select(_ => Sample("")).Concat(rows), DateTime.Today));
     }
@@ -59,17 +64,65 @@ public class FingerCoachTests
     {
         var store = new Store(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()));
         var trainer = new Trainer(store, new Clock(), new Random(7));
-        await trainer.Dispatch("Start:6");
+        await trainer.Dispatch("Start:13");
         await trainer.Dispatch("Finger:edc");
         var lesson = trainer.Read().Lesson;
         Assert.StartsWith("eee ddd ccc ", lesson.Text);
         Assert.Contains("cdc", lesson.Text);
         Assert.Contains("ded", lesson.Text);
         Assert.Contains(lesson.Text.Split(' '), w => w.Any(c => !"edc".Contains(c)));
+        Assert.All(lesson.Text, c => Assert.Contains(c, "eniarltosudyc "));
         foreach (char key in lesson.Text) await trainer.Dispatch(key.ToString());
         Assert.Equal("finger:edc", trainer.Read().Result!.MaterialId);
         await trainer.Dispatch("Enter");
         Assert.Equal("渐进", trainer.Read().Lesson.Mode);
         Assert.Throws<ArgumentException>(() => FingerCoach.Practice("ef", new Random()));
+    }
+
+    [Fact]
+    public async Task LockedTargetsCannotReplaceAnActiveLessonOrNestedDrill()
+    {
+        var trainer = new Trainer(new Store(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString())),
+            new Clock(), new Random(9));
+        await trainer.Dispatch("Start:7");
+        var initial = trainer.Read().Lesson;
+        await trainer.Dispatch(initial.Text[0].ToString());
+        await trainer.Dispatch("Finger:edc");
+        await trainer.Dispatch("Practice:rz");
+        Assert.Same(initial, trainer.Read().Lesson);
+        Assert.Empty(trainer.History);
+        await trainer.Dispatch("Finger:rt");
+        var drill = trainer.Read().Lesson;
+        Assert.Equal("finger:rt", drill.MaterialId);
+        Assert.All(drill.Text, c => Assert.Contains(c, "eniarlt "));
+        Assert.Contains(drill.Text.Split(' '), w => w.Contains('r') && w.Contains('t') && w.Any(c => !"rt".Contains(c)));
+        await trainer.Dispatch("Restart");
+        await trainer.Dispatch("Practice:z");
+        Assert.Equal(drill.Text, trainer.Read().Lesson.Text);
+        await trainer.Dispatch("Practice:rr");
+        Assert.All(trainer.Read().Lesson.Text, c => Assert.Contains(c, "eniarlt "));
+        await trainer.Dispatch("连续");
+        await trainer.Dispatch("Finger:edc");
+        Assert.Equal("finger:edc", trainer.Read().Lesson.MaterialId);
+    }
+
+    [Fact]
+    public async Task WeakDrillsUseOnlyCurrentLevelEvenWithoutDictionaryMatches()
+    {
+        var trainer = new Trainer(new Store(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString())),
+            new Clock(), new Random(7));
+        foreach (string target in new[] { "e", "ne", "ii" })
+        {
+            await trainer.Dispatch("渐进");
+            await trainer.Dispatch("Start:6");
+            await trainer.Dispatch("Practice:" + target);
+            var lesson = trainer.Read().Lesson;
+            Assert.Equal("专项", lesson.Mode);
+            Assert.All(lesson.Text, c => Assert.Contains(c, "eniarl "));
+            var words = lesson.Text.Split(' ');
+            Assert.All(words, word => Assert.Contains(target, word));
+            Assert.All(words.Take(4), word => Assert.True(word.All(target.Contains)));
+            Assert.Contains(words.Skip(4), word => word.Any(c => !target.Contains(c)));
+        }
     }
 }

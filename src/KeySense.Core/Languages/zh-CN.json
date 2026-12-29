@@ -21,6 +21,7 @@
     "action.retry": "重试保存",
     "action.skip": "跳过  Tab",
     "analysis.choose": "请选择一个键或键对",
+    "drill.locked": "当前渐进阶段尚未解锁所选键位。可先练已解锁的键，或切换到全键训练。",
     "analysis.count": "{0} 次",
     "analysis.dates": "{0} – {1}   ·   {2} 次首击   ·   准确率 {3}   ·   均 {4}",
     "analysis.key": "{0}   ·   {1} 次   ·   首击 {2}   ·   平均 {3}",

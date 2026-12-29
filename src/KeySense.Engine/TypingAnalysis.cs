@@ -98,15 +98,25 @@ public sealed class TypingAnalysis
             .OrderByDescending(p=>p.Value).Select(p=>p.Key).FirstOrDefault();
     }
 
-    public static Lesson Practice(string focus,Random random)
+    public static Lesson Practice(string focus,Random random,string? allowed=null)
     {
         if(focus.Length is <1 or >2 || !focus.All(Layout.Contains))
             throw new ArgumentException(T("analysis.choose"),nameof(focus));
-        var pool=ProgressiveCourse.CourseWords.Where(w=>w.Contains(focus)).ToArray();
-        random.Shuffle(pool);
-        // Rare transitions and punctuation may not occur in any dictionary word.
-        var words=pool.Length==0?Enumerable.Repeat(focus,8):
-            Enumerable.Range(0,12).Select(i=>pool[i%pool.Length]);
+        IEnumerable<string> words;
+        if(allowed!=null)
+        {
+            char Pick()=>focus[random.Next(focus.Length)];
+            string[] warmup=[focus+focus,focus+focus[0],Pick()+focus,Pick()+focus+Pick()];
+            words=warmup.Concat(ProgressiveCourse.DrillTail(focus,allowed,random,w=>w.Contains(focus)));
+        }
+        else
+        {
+            var pool=ProgressiveCourse.CourseWords.Where(w=>w.Contains(focus)).ToArray();
+            random.Shuffle(pool);
+            // Rare transitions and punctuation may not occur in any dictionary word.
+            words=pool.Length==0?Enumerable.Repeat(focus,8):
+                Enumerable.Range(0,12).Select(i=>pool[i%pool.Length]);
+        }
         return new("专项",string.Join(' ',words),Focus:focus,Reason:new LocalizedMessage("reason.target", focus.ToUpperInvariant()),
             MaterialId:"keyboard:"+focus);
     }

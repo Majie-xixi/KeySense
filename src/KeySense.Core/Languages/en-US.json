@@ -21,6 +21,7 @@
     "action.retry": "Retry save",
     "action.skip": "Skip  Tab",
     "analysis.choose": "Select a key or pair",
+    "drill.locked": "This selection includes a locked key. Choose unlocked keys or switch to All keys.",
     "analysis.count": "×{0}",
     "analysis.dates": "{0} – {1} · {2} first tries · {3} correct · Avg {4}",
     "analysis.key": "{0}   ·   {1} attempts   ·   First try {2}   ·   Avg {3}",

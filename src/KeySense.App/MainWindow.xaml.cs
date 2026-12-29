@@ -292,7 +292,7 @@ public partial class MainWindow : Window
                 else await BeginFingerDrill();
                 return;
             case "RunTarget":
-                var target = layer == Layer.Slips ? selectedKeys[..1] : selectedKeys;
+                var target = SelectedTarget;
                 async Task BeginTarget()
                 {
                     Overlay.Visibility = Visibility.Collapsed;

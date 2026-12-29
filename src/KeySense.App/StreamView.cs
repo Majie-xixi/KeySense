@@ -152,7 +152,7 @@ public partial class MainWindow
 
     void UpdateWeakPracticeButton(string? target)
     {
-        WeakPractice.Visibility = Show(target != null);
+        WeakPractice.Visibility = Show(target != null && (Trainer.DrillKeys is not { } allowed || target.All(allowed.Contains)));
         WeakPractice.Content = target != null ? T("drill.weak", Route(target)) : "";
     }
 

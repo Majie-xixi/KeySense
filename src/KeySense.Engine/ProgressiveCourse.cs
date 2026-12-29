@@ -113,9 +113,36 @@ internal sealed class ProgressiveCourse
         jam jar jet job joy jog jaw jay jug jot jig jab joke join jump just jury jade jolt judge juice enjoy major object
         """.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries)).Distinct().ToArray();
 
+    static int MaxWordLength(int level) => level < 11 ? 5 : level < 19 ? 6 : 8;
+
+    // Keep the focus intact in combinations, including ordered weak pairs.
+    public static IEnumerable<string> DrillTail(string focus, string allowed, Random random, Func<string,bool> matches)
+    {
+        if (!focus.All(allowed.Contains)) throw new ArgumentException(nameof(focus));
+        var others = allowed.Except(focus).ToArray();
+        if (others.Length == 0) others = focus.ToCharArray();
+        random.Shuffle(others);
+        var pool = CourseWords.Where(w => w.Length <= MaxWordLength(allowed.Length)
+            && w.All(allowed.Contains) && matches(w)).ToArray();
+        random.Shuffle(pool);
+        int count = Math.Min(5, pool.Length);
+        // Always bridge to real words with three combinations. Fill missing slots locally.
+        for (int i = 0; i < 8 - count; i++)
+        {
+            char key = others[i % others.Length];
+            yield return (i % 3) switch
+            {
+                0 => focus + key + focus[0],
+                1 => key + focus + key,
+                _ => focus[^1] + focus + key
+            };
+        }
+        foreach (var word in pool.Take(count)) yield return word;
+    }
+
     public Lesson Generate(string previous,int count=25,bool trailingSpace=false)
     {
-        int max=State.Level<11?5:State.Level<19?6:8;
+        int max=MaxWordLength(State.Level);
         var available=Allowed;
         // Every focus has three-letter words with one hit. Each remaining slot
         // can therefore absorb two tenths of a hit above the 40% limit.

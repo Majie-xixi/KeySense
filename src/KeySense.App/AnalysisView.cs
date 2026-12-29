@@ -34,7 +34,7 @@ public partial class MainWindow
 
     void UpdateFingerAdvice()
     {
-        var advice = Trainer.IsTest ? null : FingerCoach.Recommend(Trainer.History, DateTime.Today);
+        var advice = Trainer.IsTest ? null : FingerCoach.Recommend(Trainer.History, DateTime.Today, Trainer.DrillKeys);
         FingerCard.Visibility = Show(advice != null);
         FingerSuggestion.Visibility = Show(advice != null && !(advice.ReviewOn > DateTime.Today));
         if (advice == null) return;
@@ -254,13 +254,16 @@ public partial class MainWindow
         }
     }
 
+    string SelectedTarget => layer == Layer.Slips ? selectedKeys[..1] : selectedKeys;
+
     void SelectKeys(string keys)
     {
         selectedKeys=keys;
         var a=currentStats;
         var c=keys[0];
         var m=a.Keys[c];
-        RunTarget.IsEnabled=!Trainer.Unsaved && !Trainer.Saving;
+        bool locked=Trainer.DrillKeys is { } allowed && !SelectedTarget.All(allowed.Contains);
+        RunTarget.IsEnabled=!locked && !Trainer.Unsaved && !Trainer.Saving;
         foreach(var key in Map.Children.OfType<Button>())
             key.BorderBrush=keys.Contains((string)key.Tag)?theme.Accent:theme.KeyBorder;
         while(Map.Children.Count>positions.Count) Map.Children.RemoveAt(Map.Children.Count-1);
@@ -288,6 +291,7 @@ public partial class MainWindow
                 SelectionStats.Text=t==null?T("selection.noTiming"):T("selection.pair", Ms(t.Mean), t.Samples, Ms(previousStats.Pairs.GetValueOrDefault(keys)?.Mean));
                 SelectionNote.Text=T("selection.pairNote", a.Difficult.GetValueOrDefault(keys));
             }
+            if(locked) SelectionNote.Text=T("drill.locked");
             return;
         }
         SelectionTitle.Text+=$"    {AssignedFinger(c)}";
@@ -297,6 +301,7 @@ public partial class MainWindow
         SelectionNote.Text=layer==Layer.Load
             ?T("selection.finger", group.Attempts, Rate(a.Total.Attempts==0?null:group.Attempts/(double)a.Total.Attempts), Rate(group.Accuracy))
             :T("selection.previous", days == 0 ? T("time.previous") : T("time.earlier", days), prior.Attempts, Rate(prior.Accuracy), Ms(prior.Mean));
+        if(locked) SelectionNote.Text=T("drill.locked");
     }
 
     void DrawRoute(Canvas map,Dictionary<char,Point> centers,string pair,bool active,Action<string> select,double scale=1)

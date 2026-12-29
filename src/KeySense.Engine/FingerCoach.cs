@@ -33,7 +33,7 @@ public static class FingerCoach
         return (errors, attempts);
     }
 
-    public static FingerAdvice? Recommend(IEnumerable<Round> history, DateTime today)
+    public static FingerAdvice? Recommend(IEnumerable<Round> history, DateTime today, string? allowed = null)
     {
         var rows = history.Where(Regular).Take(Window).ToArray();
         if (rows.Length < 3) return null;
@@ -45,6 +45,7 @@ public static class FingerCoach
             for (int j = i + 1; j < zone.Length; j++)
             {
                 string pair = $"{zone[i]}{zone[j]}";
+                if (allowed != null && !pair.All(allowed.Contains)) continue;
                 if (rows.Count(r => Measure(r, pair).Errors > 0) >= 2) pairs.Add(pair);
             }
             // A third key must share a recurring confusion with one of the other two.
@@ -84,7 +85,7 @@ public static class FingerCoach
             .ThenByDescending(c => c.Priority).Select(c => c.Advice).FirstOrDefault();
     }
 
-    public static Lesson Practice(string keys, Random random)
+    public static Lesson Practice(string keys, Random random, string? allowed = null)
     {
         if (keys.Length is < 2 or > 3 || keys.Distinct().Count() != keys.Length ||
             !Zones.Any(zone => keys.All(zone.Contains))) throw new ArgumentException(nameof(keys));
@@ -95,9 +96,15 @@ public static class FingerCoach
         var mixed = string.Concat(Enumerable.Repeat(keys, 12)).ToCharArray();
         random.Shuffle(mixed);
         words.AddRange(mixed.Chunk(4).Select(chunk => new string(chunk)));
-        var pool = ProgressiveCourse.CourseWords.Where(w => w.Length <= 8 && keys.Count(w.Contains) >= 2).ToArray();
-        random.Shuffle(pool);
-        words.AddRange(pool.Take(5));
+        bool Matches(string word) => keys.Count(word.Contains) >= 2;
+        if (allowed != null)
+            words.AddRange(ProgressiveCourse.DrillTail(keys, allowed, random, Matches));
+        else
+        {
+            var pool = ProgressiveCourse.CourseWords.Where(w => w.Length <= 8 && Matches(w)).ToArray();
+            random.Shuffle(pool);
+            words.AddRange(pool.Take(5));
+        }
         return new("专项", string.Join(' ', words), Focus: keys, MaterialId: Prefix + keys,
             Reason: new LocalizedMessage("fingerCoach.reason", string.Join(" · ", keys.ToUpperInvariant().ToCharArray())));
     }

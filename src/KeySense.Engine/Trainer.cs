@@ -17,6 +17,9 @@ public sealed class Trainer : ITrainer
     Lesson[] course=[];
     int cursor;
     string? returnMode;
+    string? drillKeys;
+    public string? DrillKeys => sandbox != null ? sandbox.DrillKeys :
+        stream?.Course is { } active ? ProgressiveCourse.Order[..active.Level] : drillKeys;
     public IReadOnlyList<Round> History=>history;
     public string DirectoryPath=>store.Root;
     Trainer? sandbox;
@@ -132,14 +135,19 @@ public sealed class Trainer : ITrainer
             return;
         }
         Lesson? practice=null;
-        if(action.StartsWith("Finger:",StringComparison.Ordinal))
+        bool finger=action.StartsWith("Finger:",StringComparison.Ordinal);
+        if(finger || action.StartsWith("Practice:",StringComparison.Ordinal))
         {
-            practice=FingerCoach.Practice(action[7..],random);
-            action="专项";
-        }
-        else if(action.StartsWith("Practice:",StringComparison.Ordinal))
-        {
-            practice=TypingAnalysis.Practice(action[9..],random);
+            string target=action[(finger?7:9)..];
+            var allowed=DrillKeys;
+            // Check before ending the current session, including an in-progress drill.
+            if(allowed!=null && !target.All(allowed.Contains))
+            {
+                notice=new LocalizedMessage("drill.locked");
+                return;
+            }
+            practice=finger ? FingerCoach.Practice(target,random,allowed) :
+                TypingAnalysis.Practice(target,random,allowed);
             action="专项";
         }
         if(stream!=null)
@@ -205,6 +213,7 @@ public sealed class Trainer : ITrainer
         if(action is "渐进" or "连续" or "指法" or "英文" or "专项" or "Next" or "Restart")
         {
             Lesson[]? loaded=null;
+            var sourceKeys=practice!=null ? DrillKeys : null;
             if(action=="专项" && practice==null) loaded=store.Import(Coach.Letters(stage));
             if(stream!=null)
             {
@@ -223,6 +232,7 @@ public sealed class Trainer : ITrainer
             if(practice!=null)
             {
                 returnMode??=state.Lesson.Mode;
+                drillKeys=sourceKeys;
                 session=new(practice,clock,store.Settings);
                 started=false;
                 notice=store.Warning;
@@ -230,7 +240,7 @@ public sealed class Trainer : ITrainer
             }
             var mode=action is "Next" or "Restart"?state.Lesson.Mode:action;
             if(returnMode!=null && action=="Next") mode=returnMode;
-            if(action!="Restart") returnMode=null;
+            if(action!="Restart") { returnMode=null; drillKeys=null; }
             if(mode=="专项" && action=="Next" && ++cursor>=course.Length)
             {
                 mode="指法";

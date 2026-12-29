@@ -92,6 +92,7 @@ public interface IStore
 
 public interface ITrainer
 {
+    string? DrillKeys {get;}
     bool NeedsStart {get;}
     bool IsTest {get;}
     Snapshot Read();
