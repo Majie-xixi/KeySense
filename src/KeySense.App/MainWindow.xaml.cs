@@ -641,9 +641,11 @@ public partial class MainWindow : Window
         Guide.ToolTip = null;
         Guide.Foreground = theme.Secondary;
         RenderKeyboardReview(s);
+        ClassicText.Visibility = Show(s.Live == null && s.Result == null);
+        ClassicResult.Visibility = Show(s.Result != null);
         if (RenderStream(s)) return;
-        string[] words = lesson.Text.Split(' ');
-        Count.Text = $"{s.Index + 1:00} / {words.Length:00}";
+        ClassicText.Display(s, theme);
+        Count.Text = $"{s.Index + 1:00} / {ClassicText.WordCount:00}";
         Classic.Effect = s.Paused && s.Result == null ? pauseBlur : null;
         Classic.Opacity = s.Paused && s.Result == null ? 0.28 : 1.0;
         if (s.Result is { } r)
@@ -662,41 +664,7 @@ public partial class MainWindow : Window
             Highlight();
             return;
         }
-        Prompt.Foreground = theme.Text;
-        Prompt.FontFamily = new FontFamily("Cascadia Mono, JetBrains Mono, Consolas");
-        int target = s.TargetIndex;
-        bool wrong = s.WrongKey != null;
-        Prompt.FontSize = lesson.Drill ? 34 : 26;
-        int start = Math.Max(0, s.Index - 1), size = 0;
-        for (int i = start; i < words.Length; i++)
-        {
-            if (size + words[i].Length > (lesson.Drill ? 76 : 92) && i > s.Index) break;
-            for (int p = 0; p < words[i].Length; p++)
-            {
-                bool current = i == s.Index && p == target && !s.ExpectingSpace;
-                var run = new Run(words[i][p].ToString())
-                {
-                    Foreground = current ? (wrong ? theme.Error : theme.AccentInk) :
-                        i < s.Index || i == s.Index && p < target ? theme.Correct :
-                        i == s.Index ? theme.Text : theme.Muted,
-                    Background = current ? (wrong ? theme.ErrorBg : theme.Accent) : Brushes.Transparent
-                };
-                Prompt.Inlines.Add(run);
-            }
-            if (i < words.Length - 1 || lesson.TrailingSpace)
-            {
-                bool activeSpace = i == s.Index && s.ExpectingSpace;
-                Prompt.Inlines.Add(new Run("·")
-                {
-                    Foreground = activeSpace ? (wrong ? theme.Error : theme.AccentInk) :
-                        i < s.Index ? theme.Correct : theme.Muted,
-                    Background = activeSpace ? (wrong ? theme.ErrorBg : theme.Accent) : Brushes.Transparent
-                });
-                Prompt.Inlines.Add(new Run("\u200B"));
-            }
-            size += words[i].Length + 1;
-        }
-        ShowFingering(s, target, Guide);
+        ShowFingering(s, s.TargetIndex, Guide);
     }
 
     void ShowFingering(Snapshot s, int target, TextBlock guide)
@@ -1338,12 +1306,51 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException($"Missing same-finger evidence {FingerCard.IsVisible} {FingerHeading.Text}");
             FingerStart.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (model.State.Lesson.MaterialId != "finger:fg") throw new InvalidOperationException("Wrong drill");
-            foreach (char c in model.State.Lesson.Text) await Send(c.ToString());
+            UpdateLayout();
+            var firstWord = ClassicText.WordPosition(0);
+            foreach (char c in model.State.Lesson.Text)
+            {
+                if (c == ' ' && ClassicText.Target != '·') throw new InvalidOperationException("Missing space marker");
+                await Send(c.ToString());
+                if (model.State.Result == null && ClassicText.LineCount <= 2 &&
+                    (!ClassicText.IsVisible || ClassicText.WordPosition(0) != firstWord))
+                    throw new InvalidOperationException("Completed drill words moved");
+            }
             await Send("Enter");
             if (model.State.Lesson.Mode != "连续" || FingerSuggestion.IsVisible)
                 throw new InvalidOperationException("Same-finger cooldown failed");
+            CheckLongParagraph(clock);
             Application.Current.Shutdown(0);
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); Application.Current.Shutdown(2); }
+    }
+
+    void CheckLongParagraph(SmokeClock clock)
+    {
+        var text = string.Join(' ', Enumerable.Repeat("typing", 20));
+        var session = new KeySense.Engine.Session(new Lesson("专项", text), clock);
+        var paragraph = new LessonParagraph();
+        paragraph.Measure(new Size(540, 94));
+        paragraph.Arrange(new Rect(0, 0, 540, 94));
+        paragraph.Display(session.Read(), theme);
+        if (paragraph.LineCount < 3) throw new InvalidOperationException("Expected a scrolling exercise");
+        int scrolls = 0;
+        foreach (char c in text)
+        {
+            int index = session.Read().Index;
+            var previous = paragraph.WordPosition(index);
+            session.Send(new(c.ToString()));
+            var next = session.Read();
+            paragraph.Display(next, theme);
+            var current = paragraph.WordPosition(next.Index);
+            if (current.Y < 0 || current.Y >= paragraph.ActualHeight)
+                throw new InvalidOperationException("Active word is outside the viewport");
+            if (previous == paragraph.WordPosition(index)) continue;
+            if (c != ' ' || current.X >= previous.X || paragraph.WordPosition(index).Y < 0 ||
+                paragraph.WordPosition(index).Y >= current.Y)
+                throw new InvalidOperationException("Paragraph scrolled before a line break or lost the previous line");
+            scrolls++;
+        }
+        if (scrolls != paragraph.LineCount - 2) throw new InvalidOperationException("Unexpected scroll count");
     }
 }

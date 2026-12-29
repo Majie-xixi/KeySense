@@ -18,7 +18,10 @@ public sealed class LessonParagraph : FrameworkElement
     string[] words = [];
     Point[] origins = [];
     double fontSize, advance, dpi;
+    double scrollY;
     internal int LineCount { get; private set; }
+    internal int WordCount => words.Length;
+    internal Point WordPosition(int index) => At(index, 0);
     internal Point CaretPosition => At(state!.Index, state.Caret);
     internal char Target => words[state!.Index][state.Caret];
 
@@ -31,8 +34,7 @@ public sealed class LessonParagraph : FrameworkElement
             words = parts.Select((word, i) => i < parts.Length - 1 || next.Lesson.TrailingSpace
                 ? word + "·" : word).ToArray();
             origins = new Point[words.Length];
-            LayoutWords();
-            if (next.Live!.Endless && state?.Live?.Endless == true && SystemParameters.ClientAreaAnimation)
+            if (next.Live?.Endless == true && state?.Live?.Endless == true && SystemParameters.ClientAreaAnimation)
                 BeginAnimation(OpacityProperty, new DoubleAnimation(.8, 1, TimeSpan.FromMilliseconds(100))
                     { FillBehavior = FillBehavior.Stop });
         }
@@ -47,6 +49,8 @@ public sealed class LessonParagraph : FrameworkElement
         }
         state = next;
         palette = theme;
+        if (changed) LayoutWords();
+        else UpdateScroll();
         InvalidateVisual();
     }
 
@@ -56,33 +60,55 @@ public sealed class LessonParagraph : FrameworkElement
         LayoutWords();
     }
 
+    int RowsFor(int columns)
+    {
+        int rows = 1, used = 0;
+        foreach (var word in words)
+        {
+            if (used + word.Length > columns) { rows++; used = 0; }
+            used += word.Length;
+        }
+        return rows;
+    }
+
     void LayoutWords()
     {
-        if (words.Length == 0 || ActualWidth <= 0 || ActualHeight <= 0) return;
+        if (state == null || ActualWidth <= 0 || ActualHeight <= 0) return;
+        int total = words.Sum(w => w.Length);
+        int longest = words.Max(w => w.Length);
+        if (state.Live == null)
+        {
+            // Classic rounds keep a readable two-line viewport, even for long imports.
+            fontSize = Math.Min(state.Lesson.Drill ? 30 : 26,
+                Math.Min(ActualHeight / (2 * 1.54), Math.Max(1, ActualWidth - 12) / (longest * .65)));
+            int capacity = Math.Clamp((int)((ActualWidth - 12) / (fontSize * .65)), longest, total);
+            LineCount = RowsFor(capacity);
+            PlaceWords(capacity, Math.Min(2, LineCount));
+            return;
+        }
         // Choose the shortest line width that fits at the largest legible size.
         // Normal lessons occupy at most three rows. Custom long lessons may use more.
-        int total = words.Sum(w => w.Length);
         int maxRows = words.Length <= 25 ? 3 : (words.Length + 5) / 6;
         double best = 0;
         int columns = total;
-        for (int width = Math.Max(words.Max(w => w.Length), total / maxRows); width <= total; width++)
+        for (int width = Math.Max(longest, total / maxRows); width <= total; width++)
         {
-            int rows = 1, used = 0;
-            foreach (var word in words)
-            {
-                if (used + word.Length > width) { rows++; used = 0; }
-                used += word.Length;
-            }
+            int rows = RowsFor(width);
             if (rows > maxRows) continue;
             double size = Math.Min(32, Math.Min((ActualWidth - 12) / (width * .65), ActualHeight / (rows * 1.54)));
             if (size < best || (size == best && rows >= LineCount)) continue;
             (best, columns, LineCount) = (size, width, rows);
         }
         fontSize = Math.Max(1, best);
+        PlaceWords(columns, LineCount);
+    }
+
+    void PlaceWords(int columns, int visibleRows)
+    {
         advance = fontSize * .65;
         double lineHeight = fontSize * 1.54;
         double x = (ActualWidth - columns * advance) / 2;
-        double y = (ActualHeight - LineCount * lineHeight) / 2;
+        double y = (ActualHeight - visibleRows * lineHeight) / 2;
         int column = 0;
         for (int i = 0; i < words.Length; i++)
         {
@@ -90,21 +116,34 @@ public sealed class LessonParagraph : FrameworkElement
             origins[i] = new Point(x + advance * column, y);
             column += words[i].Length;
         }
+        UpdateScroll();
         glyphs.Clear();
         InvalidateVisual();
     }
 
-    Point At(int word, int character) => origins[word] + new Vector(advance * character, 0);
+    void UpdateScroll()
+    {
+        // Keep the preceding line visible. Never move text within a line.
+        scrollY = state is { Live: null } s && LineCount > 2
+            ? Math.Max(0, origins[s.Index].Y - origins[0].Y - fontSize * 1.54) : 0;
+    }
+
+    Point At(int word, int character) => origins[word] + new Vector(advance * character, -scrollY);
 
     protected override void OnRender(DrawingContext dc)
     {
-        if (state is not { Live: { } live } s || fontSize == 0) return;
+        if (state is not { } s || fontSize == 0) return;
         double scale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         if (dpi != scale) { dpi = scale; glyphs.Clear(); }
         for (int i = 0; i < words.Length; i++)
         {
+            if (s.Live == null)
+            {
+                double center = origins[i].Y - scrollY + fontSize * .77;
+                if (center < 0 || center >= ActualHeight) continue;
+            }
             int done = i == s.Index ? s.Caret : i < s.Index
-                ? live.SkippedPrefixes.GetValueOrDefault(i, words[i].Length) : 0;
+                ? s.Live?.SkippedPrefixes.GetValueOrDefault(i, words[i].Length) ?? words[i].Length : 0;
             for (int j = 0; j < words[i].Length; j++)
             {
                 char c = words[i][j];
