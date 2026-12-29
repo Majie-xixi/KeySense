@@ -582,21 +582,48 @@
     <Border Name="Classic" MaxWidth="880" VerticalAlignment="Center"
             Background="{DynamicResource StageBrush}"
             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-            CornerRadius="16" Padding="32,26" MinHeight="148">
+            CornerRadius="16" Padding="32,12" MinHeight="148">
      <Border.Effect>
       <DropShadowEffect BlurRadius="22" ShadowDepth="3" Opacity="0.08" Color="#000000"/>
      </Border.Effect>
-      <Grid VerticalAlignment="Center">
-       <local:LessonParagraph x:Name="ClassicText" Height="94" ClipToBounds="True" IsHitTestVisible="False"/>
-       <StackPanel Name="ClassicResult" VerticalAlignment="Center">
-       <TextBlock Name="Prompt" FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
-                 FontSize="30" TextWrapping="Wrap" LineHeight="46"
-                 Foreground="{DynamicResource TextBrush}"/>
-      <TextBlock Name="Entry" FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
-                 FontSize="16" Margin="0,10,0,0"
-                 Foreground="{DynamicResource SecondaryBrush}"/>
-       </StackPanel>
+     <Grid>
+      <Grid.RowDefinitions>
+       <RowDefinition Height="*"/>
+       <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <local:LessonParagraph x:Name="ClassicText" MaxHeight="94" ClipToBounds="True" IsHitTestVisible="False"/>
+      <StackPanel Name="ClassicResult" VerticalAlignment="Center">
+       <TextBlock Name="Prompt" FontSize="26" TextWrapping="Wrap" LineHeight="38"
+                  Foreground="{DynamicResource AccentBrush}"/>
+       <TextBlock Name="Entry" FontSize="15" Margin="0,6,0,0"
+                  Foreground="{DynamicResource SecondaryBrush}"/>
+      </StackPanel>
+      <Grid Grid.Row="1" Margin="0,8,0,0" Grid.IsSharedSizeScope="True">
+       <!-- Mirror the counter while typing. The left-aligned result can use the extra space. -->
+       <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" SharedSizeGroup="CounterSpace"/>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto" SharedSizeGroup="CounterSpace"/>
+       </Grid.ColumnDefinitions>
+       <TextBlock Name="Guide" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                  HorizontalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}">
+        <TextBlock.Style>
+         <Style TargetType="TextBlock">
+          <Setter Property="Grid.Column" Value="1"/>
+          <Style.Triggers>
+           <Trigger Property="HorizontalAlignment" Value="Left">
+            <Setter Property="Grid.Column" Value="0"/>
+            <Setter Property="Grid.ColumnSpan" Value="2"/>
+           </Trigger>
+          </Style.Triggers>
+         </Style>
+        </TextBlock.Style>
+       </TextBlock>
+       <TextBlock Name="Count" Grid.Column="2" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"
+                  FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
+                  HorizontalAlignment="Right" Foreground="{DynamicResource MutedBrush}"/>
       </Grid>
+     </Grid>
     </Border>
 
     <Grid Name="StreamStage" Margin="0,4,0,4">
@@ -645,33 +672,6 @@
                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
       </DockPanel>
      </Border>
-    </Grid>
-
-    <Grid Name="ClassicGuide" VerticalAlignment="Center" Margin="0,128,0,0" MaxWidth="880"
-          Grid.IsSharedSizeScope="True">
-     <!-- Mirror the counter while typing. The left-aligned result can use the extra space. -->
-     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="Auto" SharedSizeGroup="CounterSpace"/>
-      <ColumnDefinition Width="*"/>
-      <ColumnDefinition Width="Auto" SharedSizeGroup="CounterSpace"/>
-     </Grid.ColumnDefinitions>
-     <TextBlock Name="Guide" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                HorizontalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}">
-      <TextBlock.Style>
-       <Style TargetType="TextBlock">
-        <Setter Property="Grid.Column" Value="1"/>
-        <Style.Triggers>
-         <Trigger Property="HorizontalAlignment" Value="Left">
-          <Setter Property="Grid.Column" Value="0"/>
-          <Setter Property="Grid.ColumnSpan" Value="2"/>
-         </Trigger>
-        </Style.Triggers>
-       </Style>
-      </TextBlock.Style>
-     </TextBlock>
-     <TextBlock Name="Count" Grid.Column="2" FontSize="12" Margin="12,0,22,0"
-                FontFamily="Cascadia Mono, JetBrains Mono, Consolas"
-                HorizontalAlignment="Right" Foreground="{DynamicResource MutedBrush}"/>
     </Grid>
 
     <Border Name="PauseCard" Panel.ZIndex="3" Visibility="Collapsed"

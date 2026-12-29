@@ -1262,6 +1262,7 @@ public partial class MainWindow : Window
             if (!Prompt.Text.Contains("本轮完成") || !Guide.Text.Contains("复测") || !ReviewDeck.IsVisible)
                 throw new InvalidOperationException($"指法结算异常：{Prompt.Text} / {Guide.Text} / {Trainer.Progress} / {ReviewDeck.IsVisible}");
             if (model.State.Result?.Accuracy != 1 || Trainer.History.Count != 3) throw new InvalidOperationException();
+            CheckResultLayout();
             languages.SelectedValue = "en-US";
             if (!Guide.Text.Contains("Retest") || !Prompt.Text.Contains("Round complete") || !ReviewDeck.IsVisible)
                 throw new InvalidOperationException("Completed round did not switch languages");
@@ -1269,9 +1270,8 @@ public partial class MainWindow : Window
             string summary = Guide.Text;
             Guide.Text = string.Join(" ", Enumerable.Repeat(summary, 3));
             UpdateLayout();
-            if (Count.ActualWidth <= 0 || Guide.ActualWidth <= 0 ||
-                Guide.TranslatePoint(new Point(Guide.ActualWidth, 0), Count).X > -8)
-                throw new InvalidOperationException("Round summary overlaps the word counter");
+            CheckResultLayout();
+            if (preview != null) Capture(preview + ".result-en.png");
             Guide.Text = summary;
             languages.SelectedValue = "zh-CN";
             await Send("Enter");
@@ -1306,16 +1306,29 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException($"Missing same-finger evidence {FingerCard.IsVisible} {FingerHeading.Text}");
             FingerStart.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (model.State.Lesson.MaterialId != "finger:fg") throw new InvalidOperationException("Wrong drill");
+            languages.SelectedValue = "zh-CN";
             UpdateLayout();
             var firstWord = ClassicText.WordPosition(0);
             foreach (char c in model.State.Lesson.Text)
             {
                 if (c == ' ' && ClassicText.Target != '·') throw new InvalidOperationException("Missing space marker");
+                clock.Milliseconds += 240;
                 await Send(c.ToString());
                 if (model.State.Result == null && ClassicText.LineCount <= 2 &&
                     (!ClassicText.IsVisible || ClassicText.WordPosition(0) != firstWord))
                     throw new InvalidOperationException("Completed drill words moved");
             }
+            CheckResultLayout();
+            if (preview != null)
+            {
+                if (!lightTheme) ToggleTheme();
+                Capture(preview + ".drill-result.png");
+            }
+            Width = MinWidth;
+            Height = MinHeight;
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            CheckResultLayout();
+            if (preview != null) Capture(preview + ".drill-result-compact.png");
             await Send("Enter");
             if (model.State.Lesson.Mode != "连续" || FingerSuggestion.IsVisible)
                 throw new InvalidOperationException("Same-finger cooldown failed");
@@ -1323,6 +1336,22 @@ public partial class MainWindow : Window
             Application.Current.Shutdown(0);
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); Application.Current.Shutdown(2); }
+    }
+
+    void CheckResultLayout()
+    {
+        UpdateLayout();
+        var hint = Guide.TranslatePoint(new Point(), Classic);
+        var counter = Count.TranslatePoint(new Point(), Classic);
+        var title = Prompt.TranslatePoint(new Point(), Classic);
+        var stats = Entry.TranslatePoint(new Point(0, Entry.ActualHeight), Classic);
+        if (!ClassicResult.IsVisible || Guide.ActualWidth <= 0 || Count.ActualWidth <= 0 ||
+            Math.Abs(hint.X - title.X) > 1 || Math.Abs(stats.X - hint.X) > 1 ||
+            hint.X + Guide.ActualWidth + 8 > counter.X || counter.X + Count.ActualWidth > Classic.ActualWidth - 16 ||
+            Math.Min(hint.Y, counter.Y) < stats.Y + 5 ||
+            Math.Max(hint.Y + Guide.ActualHeight, counter.Y + Count.ActualHeight) > Classic.ActualHeight - 10 ||
+            Classic.ActualHeight > PracticeArea.ActualHeight + 1)
+            throw new InvalidOperationException($"Result layout: title {title}, stats {stats}, hint {hint}, count {counter}, card {Classic.RenderSize}, area {PracticeArea.RenderSize}");
     }
 
     void CheckLongParagraph(SmokeClock clock)

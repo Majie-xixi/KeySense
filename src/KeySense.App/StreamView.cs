@@ -207,7 +207,7 @@ public partial class MainWindow
         StreamStage.Effect = s.Paused && typing ? pauseBlur : null;
         StreamStage.Opacity = s.Paused ? .28 : 1;
         StreamStage.IsHitTestVisible = !s.Paused;
-        Classic.Visibility = ClassicGuide.Visibility = Show(!typing);
+        Classic.Visibility = Show(!typing);
         Guide.Opacity = s.Paused && s.Result == null ? 0 : 1;
         PauseCard.Visibility = Show(s.Paused && s.Result == null);
         Daily.Visibility = HeatPanel.Visibility = PointsPanel.Visibility = Show(stream);
@@ -216,7 +216,7 @@ public partial class MainWindow
         KeysToggle.Content = boardOpen ? T("keyboard.hide") : T("keyboard.show");
         Board.Visibility = Show(!stream || boardOpen);
         Next.Content = stream ? T("action.lesson") : T("action.next");
-        Guide.HorizontalAlignment = stream || s.Result == null ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        Guide.HorizontalAlignment = s.Result == null ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         if (live == null)
         {
             renderedBaseline = null;
