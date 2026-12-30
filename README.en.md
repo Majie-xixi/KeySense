@@ -4,7 +4,7 @@
 
 # KeySense
 
-**100% offline Windows touch-typing trainer — real-word progression, live hand guides & post-lesson keystroke diagnostics**
+**100% offline Windows touch-typing trainer — real-word progression, live hand guides, post-lesson diagnostics & same-finger coaching**
 
 <p>
   <a href="https://github.com/Majie-xixi/KeySense/releases/latest">
@@ -30,7 +30,7 @@
 
 ### 1. Real-Word Progression from 6 Keys · Synchronized Hand Guides
 
-Skip meaningless gibberish drills. Start with <kbd>E</kbd> <kbd>N</kbd> <kbd>I</kbd> <kbd>A</kbd> <kbd>R</kbd> <kbd>L</kbd> and type real English words like `ale`, `lie`, `rail`, and `line` from minute one. New letters unlock automatically once sample count, first-hit accuracy, and relative speed meet target thresholds—backed by a live 60% keyboard, top-down hand diagrams, and instant warm-paper light / dark themes.
+Skip meaningless gibberish drills. Start with <kbd>E</kbd> <kbd>N</kbd> <kbd>I</kbd> <kbd>A</kbd> <kbd>R</kbd> <kbd>L</kbd> and type real English words like `lie`, `ale`, `rail`, and `line` from minute one. New letters unlock automatically once sample count, first-hit accuracy, and relative speed meet target thresholds—backed by a live 60% keyboard, top-down hand diagrams, and a calm warm-paper light theme (with one-click dark mode toggle).
 
 <img src="docs/images/progressive-light.png" alt="Progressive typing practice and live hand guide in warm paper light theme" width="100%"/>
 
@@ -43,12 +43,12 @@ When you mistype, the caret stays put and marks the key red while the hand diagr
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/wrong-finger-en.png" alt="English UI in dark theme keeping proper finger highlighted on miskey" width="100%"/>
-      <p align="center"><sub>English UI · Dark theme with proper finger cue retained on typo</sub></p>
+      <img src="docs/images/wrong-finger-en-light.png" alt="English UI keeping proper finger highlighted on miskey" width="100%"/>
+      <p align="center"><sub>English UI · Proper finger cue stays lit on miskey</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/images/wrong-finger-dark.png" alt="Simplified Chinese UI switched on the fly" width="100%"/>
-      <p align="center"><sub>Switch live to Simplified Chinese or custom JSON language packs</sub></p>
+      <img src="docs/images/wrong-finger-light.png" alt="Simplified Chinese UI switched on the fly" width="100%"/>
+      <p align="center"><sub>Switch live to Simplified Chinese or custom JSON packs</sub></p>
     </td>
   </tr>
 </table>
@@ -57,19 +57,19 @@ When you mistype, the caret stays put and marks the key red while the hand diagr
 
 ### 3. Instant Post-Lesson Heatmap & One-Click Bigram Drills
 
-Finish a lesson and the keyboard immediately turns into a round diagnostic: each key shows its average interval in milliseconds (green fast, red slow), while gold arrows trace slow transitions (e.g. `A → R · 350 ms`) and recurring slips. Click the highlighted weak-spot drill button to practice that exact transition right away, or simply type the first key of the next lesson to keep flowing.
+Finish a lesson and the keyboard immediately turns into a round diagnostic: each key shows its average interval in milliseconds (green fast, red slow), while amber arrows trace slow transitions (e.g. `A → R · 350 ms`) and recurring slips. Click the weak-spot drill button to practice that exact transition right away (strictly within unlocked keys during Progressive mode), or type the first key of the next lesson to keep flowing.
 
-<img src="docs/images/round-review-dark.png" alt="Post-lesson keyboard heatmap and bigram arrows in dark theme" width="100%"/>
+<img src="docs/images/round-review-light.png" alt="Post-lesson keyboard heatmap and bigram arrows in warm paper light theme" width="100%"/>
 
 ---
 
-### 4. Multi-Range Keystroke Analytics & Local AI Reports
+### 4. Multi-Range Analytics, Same-Finger Coaching & Local AI Reports
 
-Open **History → Key analysis** to review Speed, Errors, Pairs, Slips, Finger load, and session-over-session comparisons across **Last lesson, Today, Last 7 days, and Last 30 days**. Generate structured weakness reports locally to paste into any external AI—your SQLite history stays strictly on your computer.
+Open **History → Key analysis** to review Speed, Errors, Pairs, Slips, Finger load, and session-over-session comparisons across **Last lesson, Today, Last 7 days, and Last 30 days**. KeySense also detects recurring **same-finger key confusions** across your recent lessons and schedules spaced reviews. Generate structured weakness reports locally to paste into any external AI—your SQLite history stays strictly on your computer.
 
-<img src="docs/images/analysis-dark.png" alt="Multi-range keystroke analytics panel" width="100%"/>
+<img src="docs/images/analysis-light.png" alt="Multi-range keystroke analytics panel in warm paper light theme" width="100%"/>
 
-<p align="center"><sub>All screenshots above are rendered from v0.14.0 using synthetic demo data.</sub></p>
+<p align="center"><sub>All screenshots above are rendered from v0.15.3 in the warm paper light theme using synthetic demo data (dark mode available at the top right).</sub></p>
 
 ---
 
@@ -78,8 +78,8 @@ Open **History → Key analysis** to review Speed, Errors, Pairs, Slips, Finger 
 | Mode | Best For | Highlights |
 | --- | --- | --- |
 | **Progressive** | Beginners & rebuilding clean touch typing | Starts with 6 keys using real words; auto-unlocks & schedules review |
-| **All keys** | Refining full-keyboard fluency & speed | Covers all 26 letters while surfacing slow pairs & slips |
-| **Fingering** | Build home-row accuracy and reach | Start with F and J in groups of six. Press Space at each highlighted `·`, then retest with new groups |
+| **All keys** | Refining full-keyboard fluency & speed | Covers all 26 letters while surfacing slow pairs, same-finger slips & typos |
+| **Fingering** | Reinforcing home-row anchors & reaches | Starts from F / J in 6-keystroke drills with dot `·` space cues & fresh retests |
 | **Words** | Building word-by-word rhythm | Round-based English word practice and review |
 | **Import** | Custom targets or AI-designed plans | Load local JSON plans for targeted keys, bigrams, or sentences |
 
