@@ -13,6 +13,9 @@
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-2b303b?style=flat-square" alt="Windows x64"/>
   <img src="https://img.shields.io/badge/.NET-10%20Self--Contained-3f4656?style=flat-square" alt=".NET 10 Self-Contained"/>
   <img src="https://img.shields.io/badge/Privacy-100%25%20Offline-2d6a4f?style=flat-square" alt="100% Offline"/>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-GPL--3.0-4a5568?style=flat-square" alt="GPL-3.0 License"/>
+  </a>
 </p>
 
 <p>
@@ -92,10 +95,11 @@ Open **History → Key analysis** to review Speed, Errors, Pairs, Slips, Finger 
 - **Ready out of the box**: Download `KeySense-<version>-Setup-win-x64.exe` from [Releases](https://github.com/Majie-xixi/KeySense/releases/latest) (.NET 10 bundled; portable `layout2.zip` also available; launcher uses built-in .NET Framework 4.8).
 - **Versioned updates with rollback**: From v0.12+, update in-app via **History → Check for updates** with SHA-256 verification, side-by-side versioned deployment, and automatic rollback on startup failure. Upgrading from v0.7–v0.11 only requires running the new Setup in your original folder.
 - **100% offline & local-first**: All databases, settings, and reports stay in your local `Data` folder and survive uninstalls. The only network call is checking GitHub Releases when you click **Check for updates**.
+- **Transparent builds & SmartScreen**: Releases are built automatically by GitHub Actions from this public repository with `.sha256` checksums. Because the project does not yet use a commercial code-signing certificate, Windows SmartScreen may warn on first install—verify the release URL and choose **More info → Run anyway**.
 
 ---
 
-**More Docs:** [Full User Guide](docs/guide/en-US.md) · [Install & Update Architecture](docs/安装与更新.md) · [Language Pack Guide](docs/语言包.md) · [Changelog](CHANGELOG.md)
+**More Docs:** [Full User Guide](docs/guide/en-US.md) · [Install & Update Architecture](docs/安装与更新.md) · [Language Pack Guide](docs/语言包.md) · [Changelog](CHANGELOG.md) · [GPL-3.0 License](LICENSE)
 
 <details>
 <summary>Run from Source (Windows · .NET 10 SDK)</summary>

@@ -13,6 +13,9 @@
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-2b303b?style=flat-square" alt="Windows x64"/>
   <img src="https://img.shields.io/badge/.NET-10%20Self--Contained-3f4656?style=flat-square" alt=".NET 10 Self-Contained"/>
   <img src="https://img.shields.io/badge/Privacy-100%25%20Offline-2d6a4f?style=flat-square" alt="100% Offline"/>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-GPL--3.0-4a5568?style=flat-square" alt="GPL-3.0 License"/>
+  </a>
 </p>
 
 <p>
@@ -92,10 +95,11 @@
 - **すぐ使える構成**：[リリースページ](https://github.com/Majie-xixi/KeySense/releases/latest)から `KeySense-バージョン-Setup-win-x64.exe` を導入（.NET 10 同梱・ポータブル `layout2.zip` 版も用意・ランチャーは Windows 標準の .NET Framework 4.8 を使用）。
 - **バージョン別更新＆自動ロールバック**：v0.12 以降はアプリ内から SHA-256 検証付きで自動更新でき、起動検証に失敗した場合は旧バージョンへ自動復元します。v0.7～v0.11 からの更新は旧版を終了して新版 Setup を上書き実行してください。
 - **完全オフライン・ローカル優先**：練習データベース・設定・レポートはすべてローカルの `Data` フォルダに保存され、アンインストール時も保持されます。通信は手動で更新確認を実行した際の GitHub Releases 参照のみです。
+- **公開ビルドと SmartScreen について**：すべての配布ファイルは公開ソースから GitHub Actions で自動ビルドされ、`.sha256` チェックサムを添付しています。商用コード署名証明書は未導入のため、初回実行時に Windows SmartScreen の警告が出た場合は配布元を確認のうえ「詳細情報 → 実行」を選択してください。
 
 ---
 
-**詳細ドキュメント：** [操作ガイド（日本語）](docs/guide/ja-JP.md) · [インストール・更新設計](docs/安装与更新.md) · [言語パック作成ガイド](docs/语言包.md) · [変更履歴](CHANGELOG.md)
+**詳細ドキュメント：** [操作ガイド（日本語）](docs/guide/ja-JP.md) · [インストール・更新設計](docs/安装与更新.md) · [言語パック作成ガイド](docs/语言包.md) · [変更履歴](CHANGELOG.md) · [GPL-3.0 ライセンス](LICENSE)
 
 <details>
 <summary>ソースからの実行（Windows・.NET 10 SDK）</summary>

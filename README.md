@@ -13,6 +13,9 @@
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-2b303b?style=flat-square" alt="Windows x64"/>
   <img src="https://img.shields.io/badge/.NET-10%20Self--Contained-3f4656?style=flat-square" alt=".NET 10 Self-Contained"/>
   <img src="https://img.shields.io/badge/Privacy-100%25%20Offline-2d6a4f?style=flat-square" alt="100% Offline"/>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-GPL--3.0-4a5568?style=flat-square" alt="GPL-3.0 License"/>
+  </a>
 </p>
 
 <p>
@@ -92,10 +95,11 @@
 - **开箱即用**：在 [Releases 发布页](https://github.com/Majie-xixi/KeySense/releases/latest)下载 `KeySense-版本号-Setup-win-x64.exe` 安装（自带 .NET 10，无需额外环境；也提供免安装 `layout2.zip` 便携包）。
 - **版本化在线更新与自动回滚**：v0.12 起可在「记录 / 分析 → 训练记录 → 检查更新」一键升级；自动校验 SHA-256 与逐文件清单，新版启动验证失败自动回退上一版本。从 v0.7～v0.11 升级请先退出旧版并用新版 Setup 覆盖原目录。
 - **100% 离线本地优先**：所有训练库、配置与报告仅保存在本机 `Data`（或自定义目录），卸载默认保留数据；仅在你主动点击「检查更新」时访问 GitHub Releases。
+- **构建透明与 SmartScreen 提示**：所有发布包均由 GitHub Actions 从公开源码自动构建并附带 `.sha256` 校验文件。因暂未购置商业代码签名证书，首次运行安装程序如遇 Windows SmartScreen 提示，核对来自本发布页后点击「更多信息 → 仍要运行」即可。
 
 ---
 
-**延伸文档：** [完整使用手册](docs/guide/zh-CN.md) · [安装与更新架构](docs/安装与更新.md) · [界面语言包指南](docs/语言包.md) · [更新记录](CHANGELOG.md)
+**延伸文档：** [完整使用手册](docs/guide/zh-CN.md) · [安装与更新架构](docs/安装与更新.md) · [界面语言包指南](docs/语言包.md) · [更新记录](CHANGELOG.md) · [GPL-3.0 许可证](LICENSE)
 
 <details>
 <summary>从源码运行（Windows · .NET 10 SDK）</summary>
